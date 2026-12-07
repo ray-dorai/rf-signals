@@ -1,5 +1,5 @@
 {
- "_comment": "Example site text for bracket-heat. Copy it outside the source tree, edit it, and point BRACKET_HEAT_SITE_TEXT at the copy. Every key is optional. All values here are made up.",
+ "_comment": "Example site text for bracket-heat.",
  "service_area": {
   "bounds": { "south": 38.5, "west": -96.0, "north": 39.5, "east": -94.5 },
   "regions": ["KS", "MO"],
