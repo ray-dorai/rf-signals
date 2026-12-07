@@ -24,7 +24,7 @@ pub struct SurveyResult {
     pub unqualified_downlink_dbm: Option<f64>,
     /// First obstruction distance from the CPE along the path (m), when the
     /// surface blocks the direct ray. Near-CPE obstructions usually mean the
-    /// CRM coordinate is not the antenna position.
+    /// address coordinate is not the antenna position.
     pub nearest_obstruction_from_cpe_m: Option<f64>,
     pub model_error_code: Option<i32>,
     /// Which ITWOM parameter-range checks fired, e.g.

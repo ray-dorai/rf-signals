@@ -17,13 +17,31 @@
             z-index: 500;
             left: 200px;
             top: 10px;
-            width: 650px;
-            height: 120px;
+            max-width: 650px;
             background-color: #eee;
             border: 1px solid black;
             border-radius: 4px;
             padding: 4px;
         }
+
+        /* Results sit beside the map, not over it, so every rectangle stays clickable. */
+        #detail {
+            display: none;
+            position: absolute;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            width: 440px;
+            overflow-y: auto;
+            background-color: #fff;
+            border-left: 1px solid #888;
+            font-size: 9pt;
+            padding: 6px;
+            box-sizing: border-box;
+        }
+        #detail table { border-collapse: collapse; width: 100%; }
+        #detail td { border: 1px solid #bbb; padding: 2px 3px; }
+        #detail .key span { display: inline-block; padding: 0 6px; margin-right: 3px; border: 1px solid #bbb; }
 
         #searchBox {
             left: 80%;
@@ -64,6 +82,11 @@
     <script src="https://maps.googleapis.com/maps/api/js?key=_GMAPKEY_&libraries=&v=weekly"></script>
 
     <div id="map"></div>
+
+    <div id="detail">
+        <button style="float: right" onclick="hideDetail()">Close</button>
+        <div id="detailBody"></div>
+    </div>
 
     <div id="thinking">Processing - Please Wait</div>
 
@@ -111,11 +134,18 @@
         let progress = 0;
         let currentClickInfo = null;
 
+        // Service area, from the site text file (null = anywhere): the map cannot pan or load
+        // tiles outside its box (Google only restricts to a rectangle, so it takes in some
+        // neighboring ground), and search keeps only addresses in its regions (main map).
+        const SERVICE_AREA = _SERVICE_AREA_ || {};
+        const SERVICE_BOUNDS = SERVICE_AREA.bounds || null;
+        const SERVICE_REGIONS = SERVICE_AREA.regions || [];
         function initMap() {
             map = new google.maps.Map(document.getElementById('map'), {
                 zoom: MapZoomDefault,
                 center: map_center,
-                mapTypeId: 'satellite'
+                mapTypeId: 'satellite',
+                ...(SERVICE_BOUNDS ? { restriction: { latLngBounds: SERVICE_BOUNDS, strictBounds: true } } : {})
             });
             map.setTilt(0);
             $("#netName").text(IspName);
@@ -245,24 +275,10 @@
             let url = "/mapclick/" + signal_rects[progress].center_lat + "/" + signal_rects[progress].center_lon + "/0/0/0";
             $.get(url, (data) => {
                 if (signal_rects[progress].active) {
-                    let best_signal = -500;
-                    for (var i=0; i<data.towers.length; i++) {
-                        let rssi = data.towers[i].rssi;
-                        if (rssi > best_signal) {
-                            best_signal = rssi;
-                        }
-                    }
-                    console.log(best_signal);
-
-                    if (best_signal > -55) {
-                        signal_rects[progress].rect.setOptions({fillColor: "#99ff99"});
-                    } else if (best_signal > -60) {
-                        signal_rects[progress].rect.setOptions({fillColor: "#00ff00"});
-                    } else if (best_signal > -80) {
-                        signal_rects[progress].rect.setOptions({fillColor: "#ffff00"});
-                    } else {
-                        signal_rects[progress].rect.setOptions({fillColor: "#ff0000"});
-                    }
+                    // Colour by the best LiDAR grade any AP gets here, same colours as the main map's lines.
+                    let best = 5;
+                    for (let link of data.towers) best = Math.min(best, gradeRank(link));
+                    signal_rects[progress].rect.setOptions({fillColor: GRADE_RECT[best]});
 
                     // Store the evaluation for display
                     signal_rects[progress].evaluation = data;
@@ -273,44 +289,15 @@
                 if (progress < signal_rects.length) {
                     setTimeout(onTick, 10);
                 } else {
-                    $("#step5msg").text("Task complete. You can click on any rectangle for full information about the location.");
+                    $("#step5msg").css("margin", "0").html("Done. Rectangles show the best LiDAR grade there; click one for its signal list.<br><small>" +
+                        GRADES.map(g => "<span style='display:inline-block;width:10px;height:10px;background:" + g[1] + ";margin:0 3px 0 8px'></span>" + g[0]).join("") + "</small>");
                     for (var i=0; i<signal_rects.length; i++) {
                         if (signal_rects[i].active) {
                             signal_rects[i].rect.addListener('click', (e) => {
                                 for (var i=0; i<signal_rects.length; i++) {
                                     if (e.latLng.lat() > signal_rects[i].bounds.north && e.latLng.lat() < signal_rects[i].bounds.south) {
                                         if (e.latLng.lng() > signal_rects[i].bounds.west && e.latLng.lng() < signal_rects[i].bounds.east) {
-                                            if (currentClickInfo != null) {
-                                                currentClickInfo.setMap(null);
-                                                currentClickInfo = null;
-                                            }
-                                            // We're in the zone...
-                                            let data = signal_rects[i].evaluation;
-                                            console.log(data);
-                                            let pos = new google.maps.LatLng(signal_rects[i].center_lat, signal_rects[i].center_lon);
-
-                                            currentClickInfo = new google.maps.InfoWindow();
-                                            currentClickInfo.setPosition({ lat: pos.lat(), lng: pos.lng() });
-                                            data.towers.sort((a,b) => (a.rssi < b.rssi) ? 1 : -1);
-                                            let towerSummary = "<table border='1' cellpadding='2' cellspacing='0'><tr style='font-weight: bold'><td>Tower</td><td>Distance</td><td>RSSI</td><td>Mode</td></tr>";
-                                            for (var j=0; j<data.towers.length; j++) {
-                                                let link = data.towers[j];
-                                                towerSummary += "<tr>";
-                                                towerSummary += "<td>" + link.name + "</td>";
-                                                towerSummary += "<td>" + link.distance_km.toFixed(2) + "km</td>";
-                                                towerSummary += "<td>" + link.rssi.toFixed(2) + "dB</td>";
-                                                towerSummary += "<td>" + link.mode + "</td>";
-                                                towerSummary += "</tr>";
-                                            }
-                                            towerSummary += "</table>";
-                                            currentClickInfo.setContent(
-                                                "<strong>Location:</strong>: " + pos.lat().toFixed(4) + ", " + pos.lng().toFixed(4) + "<br />" +
-                                                "<strong>Ground (SRTM) Altitude</strong>: " + data.base_height_m + " m<br />" +
-                                                "<strong>Lidar (Clutter) Altitude</strong>: " + data.lidar_height_m + " m<br />" +
-                                                "<strong>Estimated Location Altitude Above Ground</strong>: " + (data.lidar_height_m - data.base_height_m).toFixed(0) + " m<br />" +
-                                                towerSummary
-                                            );
-                                            currentClickInfo.open(map);
+                                            showDetail(i);
                                         }
                                     }
                                 }
@@ -319,6 +306,84 @@
                     }
                 }
             });
+        }
+
+        // LiDAR grades, best first. Check mount splits on the own-roof search: "pole likely"
+        // (roof blocked) failed markedly more often in testing, so it ranks below other check-mounts.
+        // [label, rectangle fill (as the main map's lines), row tint (as the main map's table)]
+        const GRADES = [
+            ["Clear",                    "#00C800", "#c8f7c5"],
+            ["Check mount",              "#FFD000", "#fff3b0"],
+            ["Check mount, pole likely", "#FF8C00", "#ffd9a8"],
+            ["No LiDAR",                 "#9E9E9E", "#e0e0e0"],
+            ["Obstructed",               "#E53935", "#f8c4c4"],
+            ["No AP in range",           "#7a0000", "#ffffff"],
+        ];
+        const GRADE_RECT = GRADES.map(g => g[1]);
+        function gradeRank(link) {
+            switch (link.disposition) {
+                case "clear": return 0;
+                case "check_mount": return link.roof === "blocked" ? 2 : 1;
+                case "unverified": return 3;
+                case "obstructed": return 4;
+            }
+            return 4;
+        }
+        function mountNote(link) {
+            if (link.disposition === "check_mount") {
+                if (link.roof === "clear") return "roof mount";
+                if (link.roof === "no_building") return "yard pole";
+            }
+            if (link.disposition === "obstructed" && link.roof === "clear") return "roof mast may clear";
+            return "";
+        }
+
+        // "Tower:Radio @h" with the radio in bold; the tower name can itself contain ":" or spaces.
+        function radioName(link) {
+            let pre = link.tower + ":";
+            if (!link.name.startsWith(pre)) return link.name;
+            let rest = link.name.substring(pre.length), at = rest.lastIndexOf(" @");
+            return pre + "<strong>" + (at >= 0 ? rest.substring(0, at) + "</strong>" + rest.substring(at) : rest + "</strong>");
+        }
+
+        let selectedRect = null;
+        function showDetail(i) {
+            let r = signal_rects[i];
+            let data = r.evaluation;
+            if (selectedRect && selectedRect.rect) selectedRect.rect.setOptions({strokeColor: "#9999ff", strokeOpacity: 0.5, strokeWeight: 1});
+            selectedRect = r;
+            r.rect.setOptions({strokeColor: "#000000", strokeOpacity: 1.0, strokeWeight: 3});
+            data.towers.sort((a,b) => (gradeRank(a) - gradeRank(b)) || (b.rssi - a.rssi));
+            let html = "<strong>Location</strong>: " + r.center_lat.toFixed(6) + ", " + r.center_lon.toFixed(6) + "<br />" +
+                "<strong>Ground (SRTM)</strong>: " + data.base_height_m + " m &nbsp; <strong>LiDAR</strong>: " + data.lidar_height_m + " m &nbsp; " +
+                "<strong>Above ground</strong>: " + (data.lidar_height_m - data.base_height_m).toFixed(0) + " m (" + ((data.lidar_height_m - data.base_height_m) * 3.28084).toFixed(0) + " ft)<br />" +
+                "<div class='key' style='margin: 4px 0'>" + GRADES.slice(0, 5).map(g => "<span style='background:" + g[2] + "'>" + g[0] + "</span>").join("") + "</div>" +
+                "<table><tr style='font-weight: bold'><td>Tower</td><td>Grade</td><td>Distance</td><td>RSSI</td><td>Mode</td></tr>";
+            for (let link of data.towers) {
+                let g = GRADES[gradeRank(link)], note = mountNote(link);
+                html += "<tr style='background:" + g[2] + "'>" +
+                    "<td>" + radioName(link) + "</td>" +
+                    "<td>" + g[0] + (note ? "<br><small>" + note + "</small>" : "") + "</td>" +
+                    "<td>" + (link.distance_km / 1.609344).toFixed(2) + " mi</td>" +
+                    "<td><strong>" + link.rssi.toFixed(1) + "</strong></td>" +
+                    "<td>" + link.mode + "</td></tr>";
+            }
+            html += "</table>";
+            $("#detailBody").html(html);
+            if (!$("#detail").is(":visible")) {
+                let c = map.getCenter();
+                $("#detail").show();
+                $("#map").css("width", "calc(100% - 440px)");
+                setTimeout(() => map.setCenter(c), 50);
+            }
+        }
+        function hideDetail() {
+            let c = map.getCenter();
+            $("#detail").hide();
+            $("#map").css("width", "100%");
+            setTimeout(() => map.setCenter(c), 50);
+            if (selectedRect && selectedRect.rect) selectedRect.rect.setOptions({strokeColor: "#9999ff", strokeOpacity: 0.5, strokeWeight: 1});
+            selectedRect = null;
         }
 
         function setTargetRectangle() {

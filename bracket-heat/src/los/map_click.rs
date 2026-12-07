@@ -32,6 +32,10 @@ pub struct TowerEvaluation {
     /// Lowest clear-shot mount at the best spot within 15 m (direct ray), m.
     #[serde(default)]
     pub min_mount_nearby_agl_m: Option<f64>,
+    /// Own-building mount search: clear | blocked | no_building; null without a
+    /// building mask or LiDAR.
+    #[serde(default)]
+    pub roof: Option<String>,
     /// "itwom", "vband_fspl_gas", "vband_channel_unknown" or "free_space_estimate".
     #[serde(default)]
     pub rssi_basis: String,
@@ -78,6 +82,7 @@ pub fn evaluate_tower_click(
             point_fresnel_m: e.point_fresnel_m,
             min_mount_agl_m: e.min_mount_agl_m,
             min_mount_nearby_agl_m: e.min_mount_nearby_agl_m,
+            roof: e.roof.and_then(|r| serde_json::to_value(r).ok()).and_then(|v| v.as_str().map(str::to_string)),
             rssi_basis: e.rssi_basis.to_string(),
             rain_fade_db: e.rain_fade_db,
             rain_availability_pct: e.rain_fade_db.map(|_| crate::calculators::wave_availability_pct()),

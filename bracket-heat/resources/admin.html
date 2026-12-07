@@ -35,7 +35,7 @@
         Administrator password: <input type="password" id="pw" style="width: 200px">
         <button id="check">Check</button> <span id="pwmsg"></span>
         <div id="disabled" class="err" style="display: none; margin-top: 6px;">
-            Editing is switched off on this server. Set BRACKET_HEAT_ADMIN_PASSWORD (8+ characters) in the server's environment and restart it.
+            Editing is switched off on this server. Set BRACKET_HEAT_ADMIN_PASSWORD (8+ characters) in planner.env and restart the planner.
         </div>
     </div>
 
@@ -87,15 +87,24 @@ function render() {
     cat.packages.forEach((p, i) => {
         let h = "<div class='pkg' data-i='" + i + "'>ID <input class='id p-id' type='text' value='" + esc(p.id) + "'> Name <input class='p-name' type='text' value='" + esc(p.name) + "'> " +
             "Down <input class='num p-down' type='text' value='" + p.down_mbps + "'> Up <input class='num p-up' type='text' value='" + p.up_mbps + "'> Mbps " +
-            "<button class='delPkg'>Remove package</button><table><tr><th>Allowed</th><th>Technology</th><th>Min signal (dBm)</th><th>Max range (km)</th></tr>";
+            "<button class='delPkg'>Remove package</button><table><tr><th>Allowed</th><th>Technology</th><th>Min signal (dBm)</th><th>Max range (mi)</th></tr>";
         cat.technologies.concat([{ id: "other", name: "Other (unmatched APs)" }]).forEach(t => {
             let r = (p.rules || []).find(r => r.tech === t.id);
             h += "<tr class='rule " + (r ? "" : "off") + "' data-tech='" + esc(t.id) + "'><td><input type='checkbox' class='r-on' " + (r ? "checked" : "") + "></td><td>" + esc(t.name) + "</td>" +
                 "<td><input class='num r-rssi' type='text' value='" + (r ? r.min_rssi_dbm : "") + "' placeholder='-70'></td>" +
-                "<td><input class='num r-km' type='text' value='" + (r && r.max_km != null ? r.max_km : "") + "'></td></tr>";
+                "<td><input class='num r-km' type='text' value='" + (r && r.max_km != null ? (r.max_km / KM_PER_MI).toFixed(2) : "") + "' data-km='" + (r && r.max_km != null ? r.max_km : "") + "'></td></tr>";
         });
         box.append(h + "</table></div>");
     });
+}
+
+// Ranges are stored in km and shown in miles; an untouched field keeps its stored km exactly.
+const KM_PER_MI = 1.609344;
+function miToKm(input, mi) {
+    if (mi === null || Number.isNaN(mi)) return mi;
+    let km = input.data("km");
+    if (km !== "" && km != null && (km / KM_PER_MI).toFixed(2) === input.val().trim()) return Number(km);
+    return Math.round(mi * KM_PER_MI * 1000) / 1000;
 }
 
 // Read the form back into `cat`; returns an error string or null.
@@ -113,9 +122,9 @@ function collect() {
         b.find("tr.rule").each(function () {
             let r = $(this);
             if (!r.find(".r-on").prop("checked")) return;
-            let rssi = numOrNull(r.find(".r-rssi").val()), km = numOrNull(r.find(".r-km").val());
+            let rssi = numOrNull(r.find(".r-rssi").val()), mi = numOrNull(r.find(".r-km").val()), km = miToKm(r.find(".r-km"), mi);
             if (rssi === null || Number.isNaN(rssi)) err = "Package " + b.find(".p-id").val() + ": every ticked technology needs a minimum signal.";
-            if (Number.isNaN(km)) err = "Package " + b.find(".p-id").val() + ": max range must be a number or empty.";
+            if (Number.isNaN(mi)) err = "Package " + b.find(".p-id").val() + ": max range must be a number or empty.";
             rules.push({ tech: r.data("tech"), min_rssi_dbm: rssi, max_km: km });
         });
         let d = Number(b.find(".p-down").val()), u = Number(b.find(".p-up").val());

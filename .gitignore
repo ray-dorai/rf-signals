@@ -1,5 +1,10 @@
 /target
 Cargo.lock
 .vscode
+.claude
+*.env
 bracket-heat/resources/gmap_key.txt
 bracket-heat/resources/isp.ron
+site-text*.json
+!site-text.example.json
+accounts*.json

@@ -1,0 +1,20 @@
+{
+ "_comment": "Example site text for bracket-heat. Copy it outside the source tree, edit it, and point BRACKET_HEAT_SITE_TEXT at the copy. Every key is optional. All values here are made up.",
+ "service_area": {
+  "bounds": { "south": 38.5, "west": -96.0, "north": 39.5, "east": -94.5 },
+  "regions": ["KS", "MO"],
+  "outside_message": "That address is outside our Kansas and Missouri service area."
+ },
+ "crm_name": "Example CRM",
+ "account_url": "https://crm.example.net/accounts/{id}",
+ "active_mark": "/etc/bracket-heat/logo-48.png",
+ "rates_measured_on": "Example Wireless",
+ "rates_note_measured": "Failure = no line of sight at install. Example Wireless installs, Jan - Jun 2026.",
+ "rates_note_other": "Failure rates measured on Example Wireless installs; not yet checked for this network.",
+ "legend": {
+  "clear": { "label": "Clear · 1 in 30 failed", "title": "Clear shot from the address over LiDAR trees and buildings. Sell. 3.3% of 300 installs failed (10)." },
+  "check": { "label": "Check mount · 1 in 8 failed", "title": "Blocked at the address, clear from a roof or yard spot within 15 m (50 ft), up to 10 m (33 ft) high. Sell as survey-install. 12.5% of 200 installs failed (25)." },
+  "pole": { "label": "Pole likely · 1 in 4 failed", "title": "No clear shot from the customer's own roof. Quote a pole before selling. 25% of 40 installs failed (10)." },
+  "obstructed": { "label": "Obstructed · 1 in 6 failed", "title": "No clear shot found within 15 m (50 ft). Technician survey before promising. 17% of 30 installs failed (5)." }
+ }
+}

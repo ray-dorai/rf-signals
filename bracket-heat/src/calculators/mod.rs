@@ -310,10 +310,12 @@ pub struct PossibleLink {
     pub signal: f64,
     pub range_km: f64,
     pub disposition: Disposition,
-    /// 60%-Fresnel clearance at the CRM point, metres (negative = obstructed).
+    /// 60%-Fresnel clearance at the address point, metres (negative = obstructed).
     pub point_fresnel_m: Option<f64>,
     pub min_mount_agl_m: Option<f64>,
     pub min_mount_nearby_agl_m: Option<f64>,
+    /// Mount search on the customer's own building; None without a mask.
+    pub roof: Option<clearshot::Roof>,
     /// "itwom", "vband_fspl_gas" (free space + P.676 gas on the AP's channel),
     /// "vband_channel_unknown" or "free_space_estimate".
     pub rssi_basis: &'static str,
@@ -364,29 +366,80 @@ pub fn evaluate_wireless_services(
     heat_path: &str,
     max_cpe_height: f64,
 ) -> Vec<PossibleLink> {
-    let mut result = Vec::new();
-    services.iter().for_each(|svc| {
-        evaluate_wireless_service(pos, svc, heat_path, &mut result, max_cpe_height);
-    });
-    result
+    use rayon::prelude::*;
+    // Every AP on a tower sees the same tower-to-CPE terrain, so each tower's
+    // profile is read once per click (a busy click can reach over a hundred APs),
+    // then the APs -- dominated by the LiDAR clear-shot search -- run in parallel.
+    // Results keep the service order, so the caller's stable sort is unchanged.
+    let mut towers: Vec<LatLon> = Vec::new();
+    let mut tower_of = std::collections::HashMap::new();
+    let slot: Vec<Option<usize>> = services.iter().map(|svc| {
+        if uses_terrain_model(svc) {
+            let key = (svc.pos.lat().to_bits(), svc.pos.lon().to_bits());
+            Some(*tower_of.entry(key).or_insert_with(|| { towers.push(svc.pos); towers.len() - 1 }))
+        } else { None }
+    }).collect();
+    let paths: Vec<TowerPath> = towers.par_iter().map(|t| tower_path(t, pos, heat_path)).collect();
+    let canopy_m = if towers.is_empty() { None } else { local_canopy_m(pos.lat(), pos.lon(), heat_path) };
+    services.par_iter().zip(slot.par_iter())
+        .filter_map(|(svc, i)| evaluate_wireless_service(pos, svc, i.map(|i| &paths[i]), canopy_m, heat_path, max_cpe_height))
+        .collect()
 }
 
+/// mmWave (outside ITWOM's 20 MHz-20 GHz) and sub-50 m paths get no terrain model.
+fn uses_terrain_model(service: &WirelessService) -> bool {
+    !(service.frequency.as_ghz() > 20.0 || service.range.as_meters() < 50.0)
+}
+
+/// Tower-to-CPE terrain, the same for every AP on the tower.
+struct TowerPath { base_tower_height: f64, ground: Vec<f64>, canopy: Vec<f64>, los_path: Vec<f64> }
+
+fn tower_path(tower: &LatLon, pos: &LatLon, heat_path: &str) -> TowerPath {
+    // ITM requires that the tower not include clutter
+    let base_tower_height = heat_altitude(tower.lat(), tower.lon(), heat_path)
+        .unwrap_or((Distance::with_meters(0.0), Distance::with_meters(0.0)))
+        .0
+        .as_meters();
+
+    // Calculate the line between tower and SM
+    let path = lat_lon_path_1m(tower, pos);
+
+    // Ground and canopy kept apart: diffraction geometry runs on bare earth,
+    // vegetation is charged as attenuation afterwards. See
+    // `vegetation_loss_db` for why feeding canopy in as terrain is wrong.
+    let profile = lat_lon_vec_to_ground_clutter(&path, heat_path);
+    let ground: Vec<f64> = profile.iter().map(|p| p.0).collect();
+    let canopy: Vec<f64> = profile.iter().map(|p| p.1).collect();
+    let mut los_path: Vec<f64> = if profile_uses_clutter() {
+        canopy.clone()
+    } else {
+        ground.clone()
+    };
+
+    // Force the tower height in spot 0.
+    los_path[0] = base_tower_height;
+    TowerPath { base_tower_height, ground, canopy, los_path }
+}
+
+/// The link this AP can close at `pos`, if any. `tower` is its tower's terrain
+/// profile (None for mmWave and sub-50 m paths, which do not use one).
 fn evaluate_wireless_service(
     pos: &LatLon,
     service: &WirelessService,
+    tower: Option<&TowerPath>,
+    canopy_m: Option<f64>,
     heat_path: &str,
-    results: &mut Vec<PossibleLink>,
     max_cpe_height: f64,
-) {
+) -> Option<PossibleLink> {
     // mmWave (outside ITWOM's 20 MHz-20 GHz) and sub-50 m paths: no terrain
     // model applies. Offer them on free-space loss plus the antenna pattern, and
     // let the LiDAR clear-shot grade carry the decision -- 60 GHz is line-of-
     // sight or nothing. Dropping them outright hid every Wave AP from the survey.
-    if service.frequency.as_ghz() > 20.0 || service.range.as_meters() < 50.0 {
+    if !uses_terrain_model(service) {
         let cpe_height = if max_cpe_height > 0.0 { max_cpe_height } else { DEFAULT_MAX_CPE_HEIGHT_M };
         let ground = heat_altitude(pos.lat(), pos.lon(), heat_path).map(|g| g.0.as_meters());
         let tower_ground = heat_altitude(service.pos.lat(), service.pos.lon(), heat_path).map(|g| g.0.as_meters());
-        let (Some(ground), Some(tower_ground)) = (ground, tower_ground) else { return };
+        let (Some(ground), Some(tower_ground)) = (ground, tower_ground) else { return None };
         let mut loss = rf_signal_algorithms::free_space_path_loss_db(service.frequency, Distance::with_meters(service.range.as_meters().max(1.0)));
         // V-band: add ITU-R P.676 gas loss for this AP's actual channel at the
         // path's elevation, and report the ITU-R P.530 rain fade at the target
@@ -407,47 +460,23 @@ fn evaluate_wireless_service(
         }
         let gain = pattern_gain_dbi(service, pos, tower_ground, ground + cpe_height).unwrap_or(0.0);
         let signal = service.link_budget_db + gain - loss;
-        if !signal.is_finite() || signal < -80.0 { return; }
+        if !signal.is_finite() || signal < -80.0 { return None; }
         let c = clearshot::assess(&service.pos, service.height.as_meters(), service.frequency.as_ghz(), pos, heat_path);
         let mode = match c.disposition {
             Disposition::Clear | Disposition::CheckMount => "L-o-S (LiDAR)",
             Disposition::Unverified => "Unverified (no LiDAR)",
             Disposition::Obstructed => "Obstructed (LiDAR)",
         };
-        results.push(PossibleLink {
+        return Some(PossibleLink {
             tower: service.tower.clone(), tower_pos: service.tower_pos, name: service.name.clone(),
             cpe_height, mode: mode.into(), signal, range_km: service.range.as_km(),
             disposition: c.disposition, point_fresnel_m: c.point_fresnel_m,
-            min_mount_agl_m: c.min_mount_agl_m, min_mount_nearby_agl_m: c.min_mount_nearby_agl_m, rssi_basis: basis,
+            min_mount_agl_m: c.min_mount_agl_m, min_mount_nearby_agl_m: c.min_mount_nearby_agl_m, roof: c.roof, rssi_basis: basis,
             rain_fade_db,
         });
-        return;
     } else {
-        // ITM requires that the tower not include clutter
-        let base_tower_height = heat_altitude(service.pos.lat(), service.pos.lon(), heat_path)
-            .unwrap_or((Distance::with_meters(0.0), Distance::with_meters(0.0)))
-            .0
-            .as_meters();
-
-        // Calculate the line between tower and SM
-        let path = lat_lon_path_1m(&service.pos, pos);
-
-        // Ground and canopy kept apart: diffraction geometry runs on bare earth,
-        // vegetation is charged as attenuation afterwards. See
-        // `vegetation_loss_db` for why feeding canopy in as terrain is wrong.
-        let profile = lat_lon_vec_to_ground_clutter(&path, heat_path);
-        let ground: Vec<f64> = profile.iter().map(|p| p.0).collect();
-        let canopy: Vec<f64> = profile.iter().map(|p| p.1).collect();
-        let mut los_path: Vec<f64> = if profile_uses_clutter() {
-            canopy.clone()
-        } else {
-            ground.clone()
-        };
-
-        // Force the tower height in spot 0.
-        los_path[0] = base_tower_height;
-
-        let canopy_m = local_canopy_m(pos.lat(), pos.lon(), heat_path);
+        let TowerPath { base_tower_height, ground, canopy, los_path } = tower?;
+        let base_tower_height = *base_tower_height;
 
         // Sweep the CPE mount height until a link closes. The ceiling used to be
         // hardcoded at 3.6 m, which is below the treeline the LiDAR clutter layer
@@ -456,12 +485,12 @@ fn evaluate_wireless_service(
         // model report no service at addresses that are in fact served.
         for cpe_height in mount_heights(max_cpe_height) {
             let veg_m =
-                vegetation_depth_m(&ground, &canopy, service.height.as_meters(), cpe_height);
+                vegetation_depth_m(ground, canopy, service.height.as_meters(), cpe_height);
             // Only conditions NTIA ITM v1.4 treats as errors disqualify. Its
             // warnings (Ns < 250 above ~1,760 m mean elevation; paths < 1 km)
             // are not errors: rejecting them removes every AP within 1 km and
             // every path over high-elevation terrain.
-            let Some(lr) = itm_eval_full(cpe_height, &los_path, service, canopy_m) else { return };
+            let Some(lr) = itm_eval_full(cpe_height, los_path, service, canopy_m) else { return None };
             if !lr.is_valid() { continue; }
             let (raw_loss, mode) = (lr.dbloss, lr.mode);
             let mut loss = raw_loss + vegetation_loss_db(veg_m, service.frequency);
@@ -484,9 +513,11 @@ fn evaluate_wireless_service(
             if ok && service.frequency.as_ghz() > 9.0 && mode != "L-o-S" {
                 ok = false;
             }
+            // Return the first qualifying, valid mount; failed LOS and
+            // unchanged propagation modes must not terminate the search.
             if ok {
                 let c = clearshot::assess(&service.pos, service.height.as_meters(), service.frequency.as_ghz(), pos, heat_path);
-                results.push(PossibleLink {
+                return Some(PossibleLink {
                     tower: service.tower.clone(),
                     tower_pos: service.tower_pos,
                     name: service.name.clone(),
@@ -498,14 +529,13 @@ fn evaluate_wireless_service(
                     point_fresnel_m: c.point_fresnel_m,
                     min_mount_agl_m: c.min_mount_agl_m,
                     min_mount_nearby_agl_m: c.min_mount_nearby_agl_m,
+                    roof: c.roof,
                     rssi_basis: "itwom",
                     rain_fade_db: None,
                 });
-                // Return the first qualifying, valid mount; failed LOS and
-                // unchanged propagation modes must not terminate the search.
-                break;
             }
         }
+        None
     }
 }
 

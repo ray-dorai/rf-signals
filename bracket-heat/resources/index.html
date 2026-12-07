@@ -1,799 +1,542 @@
-<!DOCTYPE html> 
+<!DOCTYPE html>
 <head>
+    <meta charset="utf-8">
     <title>_BANNER_</title>
     <style>
-        html, body, #map {
-            width: 100%;
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            font-family: Arial, Helvetica, sans-serif;
-        }
-        #map {
-            position: relative;
-        }
-        #GroundControl {
-            position: absolute;
-            z-index: 500;
-            left: 300px;
-            top: 10px;
-            width: max-content;
-            max-width: calc(100% - 720px);
-            min-width: 330px;
-            background-color: #eee;
-            border: 1px solid black;
-            border-radius: 4px;
-            padding: 4px;
-        }
-
-        #searchBox {
-            right: 60px;
-            top: 10px;
-            z-index: 500;
-            position: absolute;
-            background-color: #eee;
-            border: 1px solid black;
-            border-radius: 4px;
-            padding: 4px;
-            font-size: 10pt;
-        }
-
-        #ClickInfo {
-            display: none;
-            position: absolute;
-            left: 5px;
-            right: 5px;
-            top: 60px;
-            bottom: 5px;
-            background-color: #ddd;
-            border: 1px solid black;
-            border-radius: 4px;
-            z-index: 1000;
-        }
-
-        #thinking {
-            position: absolute;
-            left: 10px;
-            width: 200px;
-            top: 50px;
-            height: 20px;
-            background-color: #aaaaff;
-            border-radius: 4px;
-            z-index: 500;
-            display: none;
-        }
+        html, body { width: 100%; height: 100%; margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #222; }
+        body { display: flex; flex-direction: column; }
+        #top { flex: none; padding: 6px 10px 4px; border-bottom: 1px solid #ccc; background: #fafafa; }
+        #top .row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 3px; }
+        #netName { font-weight: bold; }
+        #searcher { width: 320px; }
+        #searchMsg { color: #b00; }
+        #admin { margin-left: auto; font-size: 8pt; color: #666; }
+        #mixbar { display: inline-flex; width: 220px; height: 10px; background: #eee; vertical-align: middle; }
+        #mixbar span { height: 100%; }
+        .legend { font-size: 8.5pt; color: #444; }
+        .legend .item { margin-right: 10px; white-space: nowrap; cursor: default; }
+        .legend .note { color: #777; }
+        .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.35); }
+        .sw-clear { background: #00C800; } .sw-check { background: #FFD000; } .sw-pole { background: #FF8C00; }
+        .sw-obstructed { background: #E53935; } .sw-nolidar { background: #9E9E9E; } .sw-none { background: #222; }
+        .sw-active { background: #fff center / contain no-repeat; border: 1.5px solid #1565C0; width: 8px; height: 8px; } .sw-nointernet { background: #5EEAD4; } .sw-suspended { background: #81D4FA; } .sw-inactive { background: #fff; }
+        #main { flex: 1; display: flex; min-height: 0; }
+        #map { flex: 1; }
+        #panel { flex: none; width: 420px; overflow: auto; border-left: 1px solid #ccc; padding: 8px 12px; box-sizing: border-box; }
+        #panel.wide { width: 62%; }
+        #panel h2 { font-size: 12pt; margin: 2px 0 8px; }
+        #panel .empty, #panel .busy { color: #666; margin-top: 20px; }
+        .verdict { font-size: 11pt; margin: 6px 0; padding-left: 8px; border-left: 5px solid #ccc; }
+        .v-clear { border-color: #00C800; } .v-check { border-color: #FFD000; } .v-pole { border-color: #FF8C00; }
+        .v-obstructed { border-color: #E53935; } .v-nolidar { border-color: #9E9E9E; } .v-none { border-color: #222; }
+        .plans { margin: 4px 0 4px 13px; color: #333; }
+        .acct { margin: 0 0 8px; padding: 4px 8px; background: #f3f6fb; border-left: 5px solid #1565C0; }
+        .acct-suspended { border-color: #81D4FA; } .acct-inactive { border-color: #bbb; background: #f6f6f6; }
+        .acct .btn { font-size: 8.5pt; }
+        table.options, table.aps { border-collapse: collapse; margin-top: 10px; font-size: 9pt; }
+        table.options caption { text-align: left; font-weight: bold; padding-bottom: 3px; }
+        table.options tr.grp td { padding-top: 9px; font-weight: bold; }
+        table.options tr.twr td { padding: 3px 0 0 14px; color: #555; }
+        table.options tr.ap td:first-child { padding-left: 28px; }
+        table.options .own { color: #777; font-size: 8.5pt; }
+        table.options th.sig-axis { padding: 0; }
+        svg.sig { display: block; } svg.sig text { font-size: 9px; fill: #888; }
+        svg.sig .grid { stroke: #e4e4e4; } svg.sig .min { stroke: #333; stroke-width: 1.5; }
+        svg.sig .dot { stroke: rgba(0,0,0,.45); stroke-width: .8; }
+        svg.sig .sw-clear { fill: #00C800; } svg.sig .sw-check { fill: #FFD000; } svg.sig .sw-pole { fill: #FF8C00; }
+        svg.sig .sw-obstructed { fill: #E53935; } svg.sig .sw-nolidar { fill: #9E9E9E; }
+        table.options th, table.aps th { text-align: left; font-weight: normal; color: #666; border-bottom: 1px solid #ccc; padding: 2px 8px 2px 0; }
+        table.options td, table.aps td { padding: 2px 8px 2px 0; vertical-align: top; }
+        table.aps td { white-space: nowrap; }
+        td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .wide { overflow-x: auto; }
+        .path { margin-top: 10px; }
+        .path .cap { font-size: 9pt; color: #333; }
+        .spark { display: block; margin: 2px 0; }
+        .sp-ground { fill: #d9d3c7; } .sp-surface { fill: #a9bf9c; } .sp-los { stroke: #333; stroke-width: .8; }
+        .sp-blocked { stroke: #E53935; stroke-width: 2; }
+        .full-profile { font-size: 8.5pt; }
+        .actions { margin-top: 14px; }
+        .note { font-size: 8pt; color: #666; }
+        #profileModal { display: none; position: fixed; left: 4%; right: 4%; top: 10%; background: #fff; border: 1px solid #999; box-shadow: 0 4px 20px rgba(0,0,0,.25); padding: 10px 16px; z-index: 1000; }
+        .profile-head { display: flex; justify-content: space-between; align-items: center; }
+        .profile-head h2 { font-size: 12pt; margin: 0; }
+        .readout { margin: 4px 0; }
+        svg.profile .tick { stroke: #eee; } svg.profile .lbl { fill: #888; font-size: 10px; } svg.profile .axis { fill: #666; font-size: 11px; }
+        svg.profile .ground { fill: #d9d3c7; stroke: #8a8070; stroke-width: .8; } svg.profile .surface { fill: #a9bf9c; }
+        svg.profile .zone { fill: #4a90d9; fill-opacity: .12; stroke: #4a90d9; stroke-opacity: .4; stroke-width: .6; }
+        svg.profile .los { stroke: #333; stroke-width: 1; } svg.profile .blocked { stroke: #E53935; stroke-width: 2; }
+        svg.profile .blocked-lbl { fill: #E53935; font-size: 11px; } svg.profile .series { fill: #555; font-size: 11px; }
+        svg.profile .end { fill: #333; font-size: 11px; }
+        .line-label { position: absolute; transform: translate(-50%, -50%); background: rgba(255,255,255,.9); border-left: 4px solid #999;
+                      padding: 0 4px; font-size: 8.5pt; white-space: nowrap; pointer-events: none; }
     </style>
 </head>
 <body>
     <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
-    <script src="https://maps.googleapis.com/maps/api/js?key=_GMAPKEY_&libraries=&v=weekly"></script>
-
-    <div id="map"></div>
-
-    <div id="thinking">Processing - Please Wait</div>
-
-    <div id="GroundControl">
-        <span id="netName" style="font-weight: bold; font-size: 8pt;"></span>
-        <button id="btnNone">None</button>
-        <button id="btnHeight">Height</button>
-        <button id="btnClear">Clear Lines/Markers</button>
-        <button id="btnAddresses" title="Show pre-surveyed parcels in view, coloured by grade">Addresses: off</button>
-        <select id="viewTech" style="font-size: 8pt;" title="Limit surveys and the address layer to one AP technology"><option value="">All technologies</option></select>
-        <select id="viewPackage" style="font-size: 8pt;" title="Show only APs that can deliver this service package (rules set by an administrator)"><option value="">Any package</option></select>
-        <a href="/admin" target="_blank" style="font-size: 8pt;" title="Administrators: technologies and service packages">admin</a>
-        <span id="addrStatus" style="font-size: 8pt;"></span>
-        <br />
-        <span style="font-weight: bold; font-size: 8pt;">CPE Height (m):</span> <input type="range" min="1" max="20" value="4" class="slider" id="cpeHeight" />
-        <span id="cpeHeightDisplay">4</span>
-    </div>
-
-    <div id="searchBox">
-        Search: <input type="text" id="searcher" style="width: 250px"></input>
-    </div>
-
-    <div id="ClickInfo">
-        <strong>Current position: <span id="ClickInfoLATLON" style="margin-right: 50px"></span></strong>
-        <select id="clickTowerList"></select>
-        <span style="margin-left: 30px; font-size: 9pt;" title="These only change this profile view and its Approx RSSI. Survey results always use each AP's real frequency and budget.">
-            <strong>What-if radio (this profile view only):</strong>
-        <select id="freq" style="font-size: 9pt;">
-            <option value="60">60 Ghz</option>
-            <option value="5.8">5.8 Ghz</option>
-            <option value="3.6" selected="true">3.6 Ghz</option>
-            <option value="2.4">2.4 Ghz</option>
-        </select>
-        <select id="linkBudget" style="font-size: 9pt;"></select>
-        </span>
-        <br />
-        <div id="losplot" style="width: 100%; height: 95%; overflow-x: scroll; background-color: #555;"></div>
-        <div id="pathInfo" style="position: relative; left: 50px; bottom: 150px; height: 50px; width: 200px; background-color: #eee; opacity: 0.8; font-size: 8pt;"></div>
-        <div style="position: absolute; left: 95%; top: 95%; width: 200px; height: 25px;">
-            <button onclick='losExplorerVisible = false; $("#ClickInfo").hide(); $("#losplot").empty();' style="background-color: red;">Close</button>
+    <script src="https://maps.googleapis.com/maps/api/js?key=_GMAPKEY_&libraries=places&v=weekly"></script>
+    <div id="top">
+        <div class="row">
+            <span id="netName"></span>
+            <span><input type="text" id="searcher" placeholder="Search an address or business"> <span id="searchMsg"></span></span>
+            <label>Plan <select id="viewPackage"><option value="">Any plan</option></select></label>
+            <label><input type="checkbox" id="acctOn" checked> Customers</label>
+            <a id="admin" href="/admin" target="_blank">admin</a>
+        </div>
+        <div class="row">
+            <span id="mixbar"></span> <span id="mixlabel"></span> <span id="acctStatus"></span> <span id="addrNote" class="note"></span>
+        </div>
+        <div class="legend">
+            <span class="item" title="_LEGEND_CLEAR_TITLE_"><span class="sw sw-clear"></span>_LEGEND_CLEAR_LABEL_</span>
+            <span class="item" title="_LEGEND_CHECK_TITLE_"><span class="sw sw-check"></span>_LEGEND_CHECK_LABEL_</span>
+            <span class="item" title="_LEGEND_POLE_TITLE_"><span class="sw sw-pole"></span>_LEGEND_POLE_LABEL_</span>
+            <span class="item" title="_LEGEND_OBSTRUCTED_TITLE_"><span class="sw sw-obstructed"></span>_LEGEND_OBSTRUCTED_LABEL_</span>
+            <span class="item" title="No LiDAR here: trees and buildings not checked. Survey before promising."><span class="sw sw-nolidar"></span>No LiDAR · not measured</span>
+            <span class="item" title="No AP reaches this address."><span class="sw sw-none"></span>No AP</span>
+            <span class="item">Dark ring: on a building. Light ring: parcel center.</span>
+            <span class="note">_RATES_NOTE_</span>
+        </div>
+        <div class="legend" id="acctLegend">
+            <span class="item"><span class="sw sw-active"></span>Active</span>
+            <span class="item"><span class="sw sw-nointernet"></span>Active, no internet plan</span>
+            <span class="item"><span class="sw sw-suspended"></span>Suspended</span>
+            <span class="item"><span class="sw sw-inactive"></span>Inactive</span>
         </div>
     </div>
+    <div id="main">
+        <div id="map"></div>
+        <div id="panel"><p class="empty">Click an address, a customer or a business, or search, to see what we can sell there.</p></div>
+    </div>
+    <div id="profileModal"></div>
 
     <script>
         const IspName = _ISP_NAME_;
-        const CenterLat = _CENTER_LAT_;
-        const CenterLon = _CENTER_LON_;
+        const map_center = { lat: _CENTER_LAT_, lng: _CENTER_LON_ };
         const MapZoomDefault = _MAP_ZOOM_;
-        const map_center = {lat: CenterLat, lng: CenterLon};
-        let towerList = [];
-        let map = null;
-        let currentOverlay = null;
-        let currentMarker = null;
-        let addressMarker = null;
-        let currentClickInfo = null;
-        let clickLat = 0.0;
-        let clickLon = 0.0;
-        let losExplorerVisible = false;
-        let clickPos = null;
-
-        function initMap() {
-            map = new google.maps.Map(document.getElementById('map'), {
-                zoom: MapZoomDefault,
-                center: map_center
-            });
-            map.setTilt(0);
-            $("#netName").text(IspName);
-            loadTowers();
-            loadLinkBudgets();
-            bindHeight();
-            loadCatalog();
-            $("#cpeHeight").change(function() {
-                let h = $("#cpeHeight").val();
-                $("#cpeHeightDisplay").text(h);
-            });
-            map.addListener("click", (mapsMouseEvent) => {
-                let pos = mapsMouseEvent.latLng;
-                clickPos = mapsMouseEvent;
-                // Add a marker
-                if (currentMarker != null) {
-                    currentMarker.setMap(null);
-                    currentMarker = null;
-                }
-                currentMarker = new google.maps.Marker({
-                    position: { lat: pos.lat(), lng: pos.lng() },
-                    map: map,
-                    icon: 'pngegg.png',
-                    title: "Current Location"
-                });
-                if (currentClickInfo != null) {
-                    currentClickInfo.setMap(null);
-                    currentClickInfo = null;
-                }
-                // Draw lines to towers
-                for (var i=0; i<towerList.length; i++) {
-                    let t = towerList[i];
-                    if (t.cpeLine != null) {
-                        t.cpeLine.setMap(null);
-                        t.cpeLine = null;
-                    }
-                    if (t.lineWindow != null) {
-                        t.lineWindow.setMap(null);
-                        t.lineWindow = null;
-                    }
-                }
-
-                let h = $("#cpeHeight").val();
-                let frequency = $("#freq").children("option:selected").val();
-                let lb = $("#linkBudget").children("option:selected").val();
-                $.get("/mapclick/" + pos.lat() + "/" + pos.lng() + "/" + h + "/" + frequency + "/" + lb, (data) => {
-                    currentClickInfo = new google.maps.InfoWindow();
-                    currentClickInfo.setPosition({ lat: pos.lat(), lng: pos.lng() });
-                    // Server orders by LiDAR grade, then RSSI. Predicted RSSI alone does
-                    // not separate good addresses from failed installs; the grade does.
-                    const GRADE = {
-                        clear:       ["#c8f7c5", "Clear", "Clear shot from the address over LiDAR trees/buildings. Sell."],
-                        check_mount: ["#fff3b0", "Check mount", "Blocked at the address; clear only from a roof edge, pole or yard spot within 15 m (up to 10 m high). Sell as survey-install and set expectations."],
-                        unverified:  ["#e0e0e0", "No LiDAR", "No cooked LiDAR here: trees and buildings not checked. Survey before promising."],
-                        obstructed:  ["#f8c4c4", "Obstructed", "No clear shot found within 15 m. Needs a technician site survey; do not promise service."]
-                    };
-                    let view = currentView();
-                    let allLinks = data.towers.length;
-                    data.towers = data.towers.filter(l => linkInView(l, view));
-                    let towerSummary = (view.label ? "<div style='font-size: smaller'><strong>View: " + esc(view.label) + "</strong> &ndash; " + (allLinks - data.towers.length) + " other AP(s) hidden" +
-                        (view.pkg ? ". Package rules are administrator-set signal thresholds, not a capacity check." : "") + "</div>" : "") +
-                        "<table border='1' cellpadding='2' cellspacing='0'><tr style='font-weight: bold'><td>Tower</td><td>Technology</td><td>Grade</td><td>Mount needed</td><td>Distance</td><td>RSSI</td><td>Mode</td></tr>";
-                    for (var j=0; j<data.towers.length; j++) {
-                        let link = data.towers[j];
-                        let g = GRADE[link.disposition] || ["#ffffff", link.disposition || "?", ""];
-                        let est = (link.rssi_basis === "free_space_estimate" || link.rssi_basis === "vband_channel_unknown") ? " (free-space est.)" : "";
-                        if (link.rssi_basis === "vband_channel_unknown") est = " (free-space est., channel unknown)";
-                        if (link.rain_fade_db != null) {
-                            est += "<br><small>in rain: " + (link.rssi - link.rain_fade_db).toFixed(0) + " dB (" + link.rain_availability_pct + "% of year)</small>";
-                        }
-                        towerSummary += "<tr style='background:" + g[0] + "'>";
-                        towerSummary += "<td>" + link.name + "</td>";
-                        towerSummary += "<td>" + esc(techName(catalog.ap_tech[link.name.split(" @")[0]] || "other")) + "</td>";
-                        towerSummary += "<td title='" + g[2] + "'><strong>" + g[1] + "</strong></td>";
-                        // Lowest clear-shot mount from LiDAR: at the address, and the best spot within 15 m.
-                        let mh = "n/a";
-                        if (link.min_mount_agl_m != null) {
-                            let fmt = (m) => (m > 20 ? "&gt;20 m" : m.toFixed(1) + " m (" + (m * 3.281).toFixed(0) + " ft)");
-                            mh = fmt(link.min_mount_agl_m);
-                            if (link.min_mount_nearby_agl_m != null && link.min_mount_nearby_agl_m < link.min_mount_agl_m - 0.5) {
-                                mh += "<br><small>or " + fmt(link.min_mount_nearby_agl_m) + " within 15 m</small>";
-                            }
-                        }
-                        towerSummary += "<td title='Height above ground for a clear shot over LiDAR trees/buildings'>" + mh + "</td>";
-                        towerSummary += "<td>" + link.distance_km.toFixed(2) + "km</td>";
-                        towerSummary += "<td>" + link.rssi.toFixed(2) + "dB" + est + "</td>";
-                        towerSummary += "<td>" + link.mode + "</td>";
-                        towerSummary += "</tr>";
-                    }
-                    towerSummary += "</table>";
-                    if (data.towers.length === 0) {
-                        towerSummary += view.label && allLinks > 0
-                            ? "<p><strong>Nothing qualifies for " + esc(view.label) + " here.</strong> " + allLinks + " AP(s) are available in other views.</p>"
-                            : "<p><strong>No AP closes a link here at this mount height.</strong> Not proof of no service: try a taller mount, or book a site survey.</p>";
-                    }
-                    towerSummary += "<p style='font-size:smaller;max-width:34em'>" +
-                        "<b>Clear</b>: sell. <b>Check mount</b>: sell as survey-install. <b>No LiDAR</b> / <b>Obstructed</b>: technician survey before promising. " +
-                        "Grades use LiDAR from the CRM point; trees grow and the point may not be the mount. Hover a grade for detail. Lines to towers use the same colours.</p>";
-                    currentClickInfo.setContent(
-                        "<strong>Location:</strong>: " + pos.lat().toFixed(4) + ", " + pos.lng().toFixed(4) + "<br />" +
-                        "<strong>Ground (SRTM) Altitude</strong>: " + data.base_height_m + " m<br />" +
-                        "<strong>Lidar (Clutter) Altitude</strong>: " + data.lidar_height_m + " m<br />" +
-                        "<strong>Estimated Location Altitude Above Ground</strong>: " + (data.lidar_height_m - data.base_height_m).toFixed(0) + " m<br />" +
-                        towerSummary +
-                        "<button onclick='openExplorer(" + pos.lat() + ", " + pos.lng() +")'>Open Location Explorer</button>" +
-                        "<button onclick='openAdvisor(" + pos.lat() + ", " + pos.lng() +")'>Signal Optimizer</button>"
-                    );
-                    currentClickInfo.open(map);
-
-                    for (var j=0; j<data.towers.length; j++) {
-                        let link = data.towers[j];
-                        let tower = towerList[findTower(link.tower)];
-                        if (tower == null || tower.cpeLine != null) continue;   // server sorts best grade first
-                        let path = [ { lat: pos.lat(), lng: pos.lng() }, { lat: link.lat, lng: link.lon } ];
-                        tower.cpeLine = new google.maps.Polyline({
-                            path: path,
-                            geodesic: true,
-                            strokeColor: grade_color(link.disposition, link.rssi),
-                            strokeOpacity: 1.0,
-                            strokeWeight: 4,
-                        });
-                        tower.cpeLine.setMap(map);
-                        google.maps.event.addListener(tower.cpeLine, 'mouseover', (e) => {
-                            tower.lineWindow = new google.maps.InfoWindow();
-                            tower.lineWindow.setPosition(e.latLng);
-                            tower.lineWindow.setContent("<strong>Path to " + link.name + "</strong><br /><strong>Grade:</strong> " + ((GRADE[link.disposition] || [null, link.disposition || "?"])[1]) + (link.min_mount_agl_m != null ? " (mount " + (link.min_mount_agl_m > 20 ? "&gt;20" : link.min_mount_agl_m.toFixed(1)) + " m)" : "") + "<br /><strong>Estimated RSSI:</strong> " + link.rssi.toFixed(1) + "<br /><strong>Distance:</strong> " + link.distance_km.toFixed(1) + " km<br /><strong>Mode</strong>: " + link.mode);
-                            tower.lineWindow.open(map);
-                        });
-                        google.maps.event.addListener(tower.cpeLine, 'mouseout', (e) => {
-                            tower.lineWindow.setMap(null);
-                            tower.lineWindow = null;
-                        });
-                    }
-                });
-            });
-
-            $("#searcher").change(function(data) {
-                if (addressMarker != null) {
-                    addressMarker.setMap(null);
-                }
-
-                var term = $("#searcher").val();
-                term = encodeURIComponent(term);
-                var url = "https://maps.googleapis.com/maps/api/geocode/json?address=" + term + "&key=_GMAPKEY_";
-                $.get(url, function(gc) {
-                    //console.log(gc);
-                    if (gc.results.length > 0) {
-                        var loc = gc.results[0].geometry.location;
-                        addressMarker = new google.maps.Marker({
-                            position: { lat: loc.lat, lng: loc.lng },
-                            map: map,
-                            title: $("#searcher").val()
-                        });
-                        map.panTo({ lat: loc.lat, lng: loc.lng });
-                        map.setZoom(17);
-                    }
-                });
-            });
-
-            $("#clickTowerList").change(() => {
-                if (losExplorerVisible) {
-                    getTowerLOS();
-                }
-            });
-
-            $("#cpeHeight").change(() => {
-                if (losExplorerVisible) {
-                    getTowerLOS();
-                }
-                console.log(clickPos);
-                if (clickPos != null) {
-                    map.click(clickPos);
-                }
-            });
-            $("#freq").change(() => {
-                if (losExplorerVisible) {
-                    getTowerLOS();
-                }
-            });
-            $("#linkBudget").change(() => {
-                if (losExplorerVisible) {
-                    getTowerLOS();
-                }
-            });
-        }
-
-        function loadTowers() {
-            $.get("/towers", (data) => {
-                for (var i=0; i<data.length; i++) {
-                    data[i].marker = new google.maps.Marker({
-                        position: { lat: data[i].lat, lng: data[i].lon },
-                        map: map,
-                        icon: 'tower_Marker.png',
-                        title: data[i].name
-                    });
-                    data[i].cpeLine = null;
-                    data[i].lineWindow = null;
-                    data[i].id = i;
-                    let tw = data[i];
-                    data[i].marker.addListener("click", () => showTower(tw));
-                }
-                towerList = data;
-            });
-        }
-
-        function loadLinkBudgets() {
-            $.get("/budgets", (data) => {
-                for (var i=0; i<data.length; i++) {
-                    let budget = data[i].xmit_eirp + data[i].receive_gain;
-                    $("#linkBudget").append("<option value='" + budget + "'>" + data[i].name + "</option>");
-                }
-            });
-        }
-
-        function removeCurrentOverlay() {
-            if (currentOverlay != null) {
-                currentOverlay.setMap(null);
-                currentOverlay = null;
-            }
-        }
-
-        function bindHeight() {
-            $("#btnNone").click(function() {
-                removeCurrentOverlay();
-            });
-            $("#btnClear").click(clear_lines);
-            $("#btnAddresses").click(function() {
-                addressLayerOn = !addressLayerOn;
-                $("#btnAddresses").text("Addresses: " + (addressLayerOn ? "on" : "off"));
-                if (addressLayerOn) { refreshAddresses(); } else { clearAddresses(); $("#addrStatus").text(""); }
-            });
-            map.addListener("idle", () => { if (addressLayerOn) refreshAddresses(); });
-            $("#btnHeight").click(function() {
-                removeCurrentOverlay();
-                let bounds = map.getBounds();
-                currentOverlay = new HeightOverlay(bounds);
-                currentOverlay.setMap(map);
-            });
-            /*$("#btnLoS").click(function() {
-                removeCurrentOverlay();
-                let bounds = map.getBounds();
-                currentOverlay = new LosOverlay(bounds);
-                currentOverlay.setMap(map);
-            });*/
-            $("#btnSignal").click(function() {
-                removeCurrentOverlay();
-                let bounds = map.getBounds();
-                currentOverlay = new SignalOverlay(bounds);
-                currentOverlay.setMap(map);
-            });
-        }
-
-        class DynamicImageOverlay extends google.maps.OverlayView {
-            constructor(bounds) {
-                super();
-                $("#thinking").show();
-            }
-
-            onAdd() {
-                this.div = document.createElement("div");
-                this.div.style.borderStyle = "none";
-                this.div.style.borderWidth = "0px";
-                this.div.style.position = "absolute";
-                // Create the img element and attach it to the div.
-                const img = document.createElement("img");
-                img.src = this.image;
-                img.style.width = "100%";
-                img.style.height = "100%";
-                img.style.position = "absolute";
-                img.onload = () => $("#thinking").hide();
-                this.div.appendChild(img);
-                // Add the element to the "overlayLayer" pane.
-                const panes = this.getPanes();
-                panes.overlayLayer.appendChild(this.div);
-            }
-
-            draw() {
-                // We use the south-west and north-east
-                // coordinates of the overlay to peg it to the correct position and size.
-                // To do this, we need to retrieve the projection from the overlay.
-                const overlayProjection = this.getProjection();
-                // Retrieve the south-west and north-east coordinates of this overlay
-                // in LatLngs and convert them to pixel coordinates.
-                // We'll use these coordinates to resize the div.
-                const sw = overlayProjection.fromLatLngToDivPixel(
-                    this.bounds.getSouthWest()
-                );
-                const ne = overlayProjection.fromLatLngToDivPixel(
-                    this.bounds.getNorthEast()
-                );
-
-                // Resize the image's div to fit the indicated dimensions.
-                if (this.div) {
-                    this.div.style.left = sw.x + "px";
-                    this.div.style.top = ne.y + "px";
-                    this.div.style.width = ne.x - sw.x + "px";
-                    this.div.style.height = sw.y - ne.y + "px";
-                }
-            }
-
-            onRemove() {
-                if (this.div) {
-                    this.div.parentNode.removeChild(this.div);
-                    delete this.div;
-                }
-            }
-        }
-
-        class HeightOverlay extends DynamicImageOverlay {
-            constructor(bounds) {
-                super();
-                this.bounds = bounds;
-                let sw = bounds.getSouthWest();
-                let ne = bounds.getNorthEast();
-                let url = "heightmap/" + sw.lat() + "/" + sw.lng() + "/" + ne.lat() + "/" + ne.lng();
-                this.image = url;
-            }
-        }
-
-        class LosOverlay extends DynamicImageOverlay {
-            constructor(bounds) {
-                super();
-                this.bounds = bounds;
-                let sw = bounds.getSouthWest();
-                let ne = bounds.getNorthEast();
-                let h = $("#cpeHeight").val();
-                let url = "losmap/" + sw.lat() + "/" + sw.lng() + "/" + ne.lat() + "/" + ne.lng() + "/" + h;
-                this.image = url;
-            }
-        }
-
-        class SignalOverlay extends DynamicImageOverlay {
-            constructor(bounds) {
-                super();
-                this.bounds = bounds;
-                let sw = bounds.getSouthWest();
-                let ne = bounds.getNorthEast();
-                let h = $("#cpeHeight").val();
-                let frequency = $("#freq").children("option:selected").val();
-                let lb = $("#linkBudget").children("option:selected").val();
-                let url = "signalmap/" + sw.lat() + "/" + sw.lng() + "/" + ne.lat() + "/" + ne.lng() + "/" + h + "/" + frequency + "/" + lb;
-                this.image = url;
-            }
-        }
-
-        function openAdvisor(lat, lon) {
-            window.open("advisor.html?lat=" + lat + "&lon=" + lon);
-        }
-
-        function openExplorer(lat, lon) {
-            $("#ClickInfoLATLON").text(lat + ", " + lon);
-            $("#clickTowerList").empty();
-
-            for (var i=0; i < towerList.length; i++) {
-                towerList[i].d = getDistanceFromLatLonInKm(lat, lon, towerList[i].lat, towerList[i].lon);
-            }
-            towerList.sort((a,b) => (a.d > b.d) ? 1 : -1);
-
-            for (var i=0; i < towerList.length; i++) {
-                $("#clickTowerList").append(
-                    $('<option></option>').val(towerList[i].id).html(towerList[i].name + ", " + towerList[i].d.toFixed(2) + "km")
-                );
-            }
-            clickLat = lat;
-            clickLon = lon;
-            losExplorerVisible = true;
-            $("#ClickInfo").show();
-            getTowerLOS();
-            //window.open("locinfo.html");
-        }
-
-        function getTowerLOS() {
-            let towerName = $("#clickTowerList").find('option:selected').text();
-            towerName = towerName.substring(0, towerName.lastIndexOf(", "));
-            //console.log(towerName);
-            let towerId = findTower(towerName);
-            $("#losplot").html("<span style='color: white; font-size: 32pt'>Loading - please wait</span>");
-            let h = $("#cpeHeight").val();
-            let frequency = $("#freq").children("option:selected").val();
-            $.get("/losplot/" + clickLat + "/" + clickLon + "/" + towerName + "/" + h + "/" + frequency, (data) => {
-                //console.log(data);
-
-                // Min/max height for scaling
-                var minHeight = 10000;
-                var maxHeight = -10000;
-                for (var i=0; i<data.srtm.length; i++) {
-                    var h = Math.max(data.srtm[i], data.lidar[i]);
-                    if (h < minHeight) { minHeight = h; }
-                    if (h > maxHeight) { maxHeight = h; }
-                }
-                if (maxHeight < towerList[towerId].height_meters + data.srtm[data.srtm.length - 1] + 5)
-                {
-                    maxHeight = towerList[towerId].height_meters + data.srtm[data.srtm.length - 1] + 5;
-                }
-                minHeight -= 5;
-                maxHeight += 5;
-                var heightExtent = maxHeight - minHeight;
-                var height = $("#losplot").height();
-                var yScale = height / heightExtent;
-
-                // Setup a canvas
-                $("#losplot").empty();
-                $("#losplot").html("<canvas id='losc' width=" + data.srtm.length + " height=400></canvas>");
-                var canvas = document.getElementById("losc");
-                canvas.height = height;
-                canvas.width = data.srtm.length + 25;
-                var ctx = canvas.getContext('2d');
-                ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
-                var grd = ctx.createLinearGradient(0, 0, 0, ctx.canvas.height);
-                grd.addColorStop(0, '#8ED6FF');
-                grd.addColorStop(1, '#004CB3');
-                ctx.fillStyle = grd;
-                ctx.fill();
-
-                // Draw the terrain plot
-                var cpeHeight = parseFloat($("#cpeHeight").val());
-                if (isNaN(cpeHeight)) { cpeHeight = 2.0; }
-                var startAltitude = data.srtm[0] + towerList[towerId].height_meters;
-                let len = data.srtm.length - 1;
-                var endAltitude = Math.max(data.srtm[len], data.lidar[len]) + cpeHeight;
-                var altitudeStep = (endAltitude - startAltitude) / data.srtm.length;
-                var currentAltitude = startAltitude;
-
-                // Draw altitude lines
-                ctx.strokeStyle = "#AAA";
-                for (var y=minHeight; y<maxHeight; y += 1.0) {
-                    var n = Math.floor(y) % 10.0;
-                    //console.log(n);
-                    if (n == 0) {
-                        ctx.beginPath();
-                        ctx.moveTo(0, height - ((y - minHeight) * yScale));
-                        ctx.lineTo(data.srtm.length + 25, height - ((y - minHeight) * yScale));
-                        ctx.stroke();
-
-                        ctx.font = "10px Arial";
-                        ctx.fillStyle = "#FFF";
-                        ctx.fillText(y.toFixed(0) + " m", 1, height - ((y - minHeight) * yScale));
-                    }
-                }
-
-                for (var i=0; i<data.srtm.length; i++) {
-                    var x = i + 20;
-                    var terrain = (data.srtm[i] - minHeight) * yScale;
-                    let clutter_above_terrain = Math.max(data.srtm[i], data.lidar[i]) - data.srtm[i];
-                    var clutter = (data.srtm[i] + clutter_above_terrain - minHeight) * yScale;
-                    //console.log(terrain, clutter, clutter_above_terrain);
-                    ctx.strokeStyle = "#00FF00";
-                    ctx.beginPath();
-                    ctx.moveTo(x, height);
-                    ctx.lineTo(x, height - terrain);
-                    ctx.stroke();
-                    ctx.strokeStyle = "#FF9900";
-                    ctx.beginPath();
-                    ctx.moveTo(x, height - terrain);
-                    ctx.lineTo(x, height - clutter);
-                    ctx.stroke();
-
-                    // Fresnel Zones
-                    ctx.strokeStyle = "#FF8888";
-                    let f = currentAltitude + data.fresnel[i];
-                    ctx.beginPath();
-                    ctx.moveTo(x-1, height - ((f - minHeight) * yScale));
-                    f = currentAltitude - data.fresnel[i];
-                    ctx.lineTo(x-1, height - ((f - minHeight) * yScale));
-                    ctx.stroke();
-
-                    // Connection line
-                    ctx.strokeStyle = "#FF0000";
-                    ctx.beginPath();
-                    ctx.moveTo(x-1, height - ((currentAltitude - minHeight) * yScale));
-                    ctx.lineTo(x, height - ((currentAltitude + altitudeStep - minHeight) * yScale));
-                    ctx.stroke();
-
-                    currentAltitude += altitudeStep;
-                }
-
-                // Add altitude decorations
-
-                // Add text
-                let lb = $("#linkBudget").children("option:selected").val();
-                $("#pathInfo").html(
-                    "<strong>Distance</strong>: " + data.distance_m.toFixed(0) + "m <br />" +
-                    "<strong>DB Loss</strong>: " + data.dbloss.toFixed(0) + " dB <br />" +
-                    "<strong>Mode</strong>: " + data.mode + "<br />" +
-                    "<strong>Approx RSSI</strong>: " + (lb - data.dbloss).toFixed(0)
-                );
-            });
-        }
-
-        function getDistanceFromLatLonInKm(lat1,lon1,lat2,lon2) {
-            var R = 6371; // Radius of the earth in km
-            var dLat = deg2rad(lat2-lat1);  // deg2rad below
-            var dLon = deg2rad(lon2-lon1); 
-            var a = 
-                Math.sin(dLat/2) * Math.sin(dLat/2) +
-                Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) * 
-                Math.sin(dLon/2) * Math.sin(dLon/2)
-                ; 
-            var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); 
-            var d = R * c; // Distance in km
-            return d;
-        }
-
-        function deg2rad(deg) {
-            return deg * (Math.PI/180)
-        }
-
-        // ---- Catalog: technologies and service packages (see /catalog, /admin) ----
+        // Service area, from the site text file (null = anywhere): the map cannot pan or load
+        // tiles outside its box (Google only restricts to a rectangle, so it takes in some
+        // neighboring ground), and search keeps only addresses in its regions.
+        const SERVICE_AREA = _SERVICE_AREA_ || {};
+        const SERVICE_BOUNDS = SERVICE_AREA.bounds || null;
+        const SERVICE_REGIONS = SERVICE_AREA.regions || [];
+        const GRADE_COLOR = { clear: "#00C800", check: "#FFD000", pole: "#FF8C00", obstructed: "#E53935", nolidar: "#9E9E9E", none: "#222222" };
+        const EMPTY_PANEL = "<p class='empty'>Click an address, a customer or a business, or search, to see what we can sell there.</p>";
+        let map = null, places = null, towerList = [];
         let catalog = { technologies: [], packages: [], ap_tech: {} };
+        let current = null;          // the point the panel shows: { lat, lng, name }
+        let pointMarker = null, surveyLines = [], panelRequest = 0;
+        // Active customers: the operator's mark (if configured), dot-sized, on a white disc with a blue ring.
+        const ACTIVE_MARK_URL = "_ACTIVE_MARK_URL_";
+        const CRM_NAME = _CRM_NAME_;
+        const ACTIVE_MARK = new Image();
+        ACTIVE_MARK.onload = () => { if (dotLayer) dotLayer.draw(); };
+        if (ACTIVE_MARK_URL) ACTIVE_MARK.src = ACTIVE_MARK_URL;
+        const ACTIVE_RING = "#1565C0";
+
+        function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+        // Heights are shown in metres and feet.
+        function mft(m, d) { return m.toFixed(d) + " m (" + (m * 3.28084).toFixed(0) + " ft)"; }
         function techName(id) {
             let t = catalog.technologies.find(t => t.id === id);
             return t ? t.name : (id === "other" ? "Other" : (id || ""));
         }
+        const planId = () => $("#viewPackage").val() || "";
+        const planName = () => { let p = catalog.packages.find(p => p.id === planId()); return p ? p.name : ""; };
+
+        function initMap() {
+            map = new google.maps.Map(document.getElementById("map"), {
+                zoom: MapZoomDefault, center: map_center,
+                ...(SERVICE_BOUNDS ? { restriction: { latLngBounds: SERVICE_BOUNDS, strictBounds: true } } : {})
+            });
+            map.setTilt(0);
+            places = new google.maps.places.PlacesService(map);
+            $("#netName").text(IspName);
+            if (ACTIVE_MARK_URL) $(".sw-active").css("background-image", "url(" + ACTIVE_MARK_URL + ")");
+            makeDotLayer();
+            loadTowers();
+            loadCatalog();
+            map.addListener("idle", () => { refreshAddresses(); refreshAccounts(); });
+            map.addListener("click", onMapClick);
+            $("#acctOn").change(() => { $("#acctLegend").toggle($("#acctOn").prop("checked")); refreshAccounts(); });
+            $("#viewPackage").change(() => { refreshAddresses(); if (current) openPoint(current.lat, current.lng, { name: current.name, replace: true }); });
+            $("#searcher").change(search);
+            $("#panel").on("click", ".copy-link", function () {
+                navigator.clipboard.writeText(location.href).then(() => $(this).text("Copied!"));
+            });
+            $("#panel").on("click", ".full-profile", function (e) { e.preventDefault(); openProfile($(this).data("tower"), $(this).data("ap")); });
+            $("#panel").on("click", ".open-advisor", () => { if (current) window.open("/advisor.html?lat=" + current.lat + "&lon=" + current.lng); });
+            $("#profileModal").on("click", ".close-profile", () => $("#profileModal").hide().empty());
+            window.addEventListener("popstate", () => openFromUrl(false));
+            openFromUrl(true);
+        }
+
+        // ---- Shareable links: /at/<lat>,<lon>?plan=<id>&name=<label> ----
+        function pointUrl(p) {
+            let q = new URLSearchParams();
+            if (planId()) q.set("plan", planId());
+            if (p.name) q.set("name", p.name);
+            let qs = q.toString();
+            return "/at/" + p.lat.toFixed(6) + "," + p.lng.toFixed(6) + (qs ? "?" + qs : "");
+        }
+        function openFromUrl(first) {
+            let m = location.pathname.match(/^\/at\/(-?[\d.]+),(-?[\d.]+)/);
+            let q = new URLSearchParams(location.search);
+            if (q.get("plan")) $("#viewPackage").data("want", q.get("plan")).val(q.get("plan"));
+            if (!m) { if (!first) clearPoint(); return; }
+            let lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+            if (first) { map.setCenter({ lat: lat, lng: lng }); map.setZoom(17); }
+            openPoint(lat, lng, { name: q.get("name") || "", push: false });
+        }
+
+        // ---- The side panel (HTML rendered by the server) ----
+        function clearPoint() {
+            current = null;
+            if (pointMarker) pointMarker.setMap(null);
+            clearLines();
+            $("#panel").removeClass("wide").html(EMPTY_PANEL);
+        }
+        // Right-click the house: back to no selection, and to the plain map URL.
+        function unselectPoint() {
+            panelRequest++;
+            $("#profileModal").hide().empty();
+            history.pushState(null, "", "/" + (planId() ? "?plan=" + encodeURIComponent(planId()) : ""));
+            clearPoint();
+        }
+        function openPoint(lat, lng, opts) {
+            opts = opts || {};
+            current = { lat: lat, lng: lng, name: opts.name || "" };
+            if (opts.push !== false) history[opts.replace ? "replaceState" : "pushState"](null, "", pointUrl(current));
+            if (pointMarker) pointMarker.setMap(null);
+            pointMarker = new google.maps.Marker({ position: { lat: lat, lng: lng }, map: map, icon: "/pngegg.png", zIndex: 5 });
+            pointMarker.addListener("rightclick", unselectPoint);
+            clearLines();
+            let mine = ++panelRequest;
+            $("#panel").removeClass("wide").html("<p class='busy'>Surveying…</p>");
+            let q = $.param({ plan: planId(), name: current.name });
+            $.get("/panel/" + lat + "/" + lng + "?" + q).done((html) => {
+                if (mine !== panelRequest) return;
+                $("#panel").html(html);
+                // Until its replacement is reviewed, the Signal Optimizer stays one click away.
+                $("#panel .actions").append(" <button class='btn open-advisor'>Signal Optimizer</button>");
+                drawLines(lat, lng, JSON.parse($("#panel .panel-lines").text() || "[]"));
+            }).fail(() => { if (mine === panelRequest) $("#panel").html("<p class='busy'>The survey failed. Try again, or click a nearby point.</p>"); });
+        }
+        function openTower(index) {
+            let mine = ++panelRequest;
+            $.get("/tower_panel/" + index, (html) => { if (mine === panelRequest) $("#panel").addClass("wide").html(html); });
+        }
+        function openProfile(tower, ap) {
+            if (!current) return;
+            $("#profileModal").html("<p class='busy'>Surveying…</p>").show();
+            $.get("/profile/" + current.lat + "/" + current.lng + "?" + $.param({ tower: tower, ap: ap }))
+                .done((html) => $("#profileModal").html(html))
+                .fail(() => $("#profileModal").html("<p class='busy'>The survey failed. Try again, or click a nearby point.</p><button class='btn close-profile'>Close</button>"));
+        }
+
+        // ---- Survey lines, labelled on the map ----
+        let LineLabel = null;
+        function clearLines() { for (let x of surveyLines) x.setMap(null); surveyLines = []; }
+        function drawLines(lat, lng, lines) {
+            if (!LineLabel) {
+                LineLabel = class extends google.maps.OverlayView {
+                    constructor(pos, text, color) { super(); this.pos = pos; this.text = text; this.color = color; }
+                    onAdd() { this.div = $("<div class='line-label'></div>").text(this.text).css("border-left-color", this.color)[0]; this.getPanes().floatPane.appendChild(this.div); }
+                    draw() { let p = this.getProjection().fromLatLngToDivPixel(this.pos); this.div.style.left = p.x + "px"; this.div.style.top = p.y + "px"; }
+                    onRemove() { this.div.remove(); }
+                };
+            }
+            for (let l of lines) {
+                let color = GRADE_COLOR[l.grade] || "#999";
+                let line = new google.maps.Polyline({ path: [{ lat: lat, lng: lng }, { lat: l.lat, lng: l.lon }], geodesic: true,
+                    strokeColor: color, strokeOpacity: 1, strokeWeight: 3, clickable: false, map: map });
+                // Label a third of the way out from the address, so labels for nearby towers do not pile up at the far end.
+                let label = new LineLabel(new google.maps.LatLng(lat + (l.lat - lat) / 3, lng + (l.lon - lng) / 3), l.label, color);
+                label.setMap(map);
+                surveyLines.push(line, label);
+            }
+        }
+
+        // ---- Clicks: a business, a customer, an address dot, a zoomed-out square, or anywhere ----
+        function onMapClick(e) {
+            if (e.placeId) {                                   // a business or other place on the basemap
+                e.stop();
+                places.getDetails({ placeId: e.placeId, fields: ["name", "formatted_address"] }, (r, status) => {
+                    let name = status === "OK" && r ? r.name + (r.formatted_address ? ", " + r.formatted_address : "") : "";
+                    openPoint(e.latLng.lat(), e.latLng.lng(), { name: name });
+                });
+                return;
+            }
+            let d = dotLayer.hit(e.latLng);
+            if (d && d.cell) { map.setCenter({ lat: d.lat, lng: d.lng }); map.setZoom(map.getZoom() + 2); return; }
+            openPoint(d ? d.lat : e.latLng.lat(), d ? d.lng : e.latLng.lng());
+        }
+
+        // ---- Search: addresses and businesses (Places "Find Place") ----
+        function search() {
+            let query = $("#searcher").val().trim();
+            $("#searchMsg").text("");
+            if (!query) return;
+            places.findPlaceFromQuery({ query: query, fields: ["name", "formatted_address", "geometry", "types"],
+                                        ...(SERVICE_BOUNDS ? { locationBias: SERVICE_BOUNDS } : {}) }, (res, status) => {
+                if (status !== "OK" || !res || !res.length) { $("#searchMsg").text("Nothing found for \"" + query + "\"."); return; }
+                // Only places in the service regions; anything else is not ours to plan.
+                let inState = !SERVICE_REGIONS.length ? res
+                    : res.filter(r => new RegExp(", (" + SERVICE_REGIONS.join("|") + ") \\d{5}").test(r.formatted_address || ""));
+                if (!inState.length) { $("#searchMsg").text(SERVICE_AREA.outside_message || "That address is outside the service area."); return; }
+                let r = inState[0], loc = r.geometry.location;
+                let isAddress = (r.types || []).some(t => t === "street_address" || t === "premise" || t === "subpremise");
+                map.setCenter(loc); map.setZoom(17);
+                openPoint(loc.lat(), loc.lng(), { name: isAddress ? r.formatted_address : r.name + ", " + r.formatted_address });
+            });
+        }
+
+        // ---- Towers ----
+        function loadTowers() {
+            $.get("/towers", (data) => {
+                towerList = data;
+                data.forEach((t, i) => {
+                    let m = new google.maps.Marker({ position: { lat: t.lat, lng: t.lon }, map: map, icon: "/tower_Marker.png", title: t.name });
+                    m.addListener("click", () => openTower(i));
+                });
+            });
+        }
+
+        // ---- Plans (service packages; set in admin) ----
         function loadCatalog() {
             $.get("/catalog", (c) => {
                 catalog = c;
-                for (let t of c.technologies) {
-                    if (c.ap_counts[t.id]) $("#viewTech").append($("<option>").val(t.id).text(t.name + " (" + c.ap_counts[t.id] + " APs)"));
-                }
-                if (c.ap_counts["other"]) $("#viewTech").append($("<option>").val("other").text("Other (" + c.ap_counts["other"] + " APs)"));
-                for (let p of c.packages) {
-                    if (p.rules.length) $("#viewPackage").append($("<option>").val(p.id).text(p.name));
-                }
-                if (!c.packages.length) $("#viewPackage").hide();
+                for (let p of c.packages) if (p.rules.length) $("#viewPackage").append($("<option>").val(p.id).text(p.name));
+                let want = $("#viewPackage").data("want");
+                if (want) $("#viewPackage").val(want);
+                if (!c.packages.length) $("#viewPackage").parent().hide();
+                refreshAddresses();
             });
-            $("#viewTech, #viewPackage").change(() => { if (addressLayerOn) refreshAddresses(); });
         }
-        function currentView() {
-            let tech = $("#viewTech").val() || "", pkgId = $("#viewPackage").val() || "";
-            let pkg = catalog.packages.find(p => p.id === pkgId) || null;
-            let label = [tech ? techName(tech) : "", pkg ? pkg.name : ""].filter(x => x).join(", ");
-            return { tech: tech, pkg: pkg, label: label };
-        }
-        // Does this survey link belong in the current view? Same rule the server applies to the address layer.
-        function linkInView(link, view) {
-            let key = link.name.split(" @")[0];
-            let tech = catalog.ap_tech[key] || "other";
-            if (view.tech && tech !== view.tech) return false;
-            if (view.pkg) {
-                return view.pkg.rules.some(r => r.tech === tech && link.rssi >= r.min_rssi_dbm && (r.max_km == null || link.distance_km <= r.max_km));
+
+        // ---- Dot layer: address dots, customer dots and zoomed-out squares on ONE canvas ----
+        // Thousands of google.maps.Marker objects took about a second to tear down and rebuild on every pan.
+        // A canvas draws them in a few ms; clicks and hover tooltips are found by hit-testing in pixels.
+        // The canvas covers the view plus a margin, so a pan reveals dots that are already drawn.
+        const DOT_R = 5, DOT_MARGIN = 0.5, CELL_PX = 28;
+        let dotLayer = null;
+        function makeDotLayer() {
+            class DotLayer extends google.maps.OverlayView {
+                constructor() { super(); this.lists = { cell: [], addr: [], acct: [] }; this.canvas = null; }
+                onAdd() {
+                    this.canvas = document.createElement("canvas");
+                    this.canvas.style.position = "absolute";
+                    this.canvas.style.pointerEvents = "none";
+                    this.getPanes().overlayLayer.appendChild(this.canvas);
+                }
+                onRemove() { this.canvas.remove(); this.canvas = null; }
+                setDots(name, dots) { this.lists[name] = dots; this.draw(); }
+                draw() {
+                    let proj = this.getProjection(), b = map.getBounds();
+                    if (!this.canvas || !proj || !b) return;
+                    let ne = proj.fromLatLngToDivPixel(b.getNorthEast()), sw = proj.fromLatLngToDivPixel(b.getSouthWest());
+                    let w = ne.x - sw.x, h = sw.y - ne.y;
+                    if (w <= 0) w += proj.getWorldWidth();
+                    let x0 = sw.x - w * DOT_MARGIN, y0 = ne.y - h * DOT_MARGIN;
+                    let cw = Math.ceil(w * (1 + 2 * DOT_MARGIN)), ch = Math.ceil(h * (1 + 2 * DOT_MARGIN));
+                    let c = this.canvas;
+                    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+                    c.style.left = x0 + "px"; c.style.top = y0 + "px";
+                    c.style.width = cw + "px"; c.style.height = ch + "px";
+                    let ctx = c.getContext("2d");
+                    ctx.clearRect(0, 0, cw, ch);
+                    ctx.lineWidth = 1;
+                    // Zoomed out: each square is a 100% bar of the grades of the addresses in it.
+                    for (let s of this.lists.cell) {
+                        let a = proj.fromLatLngToDivPixel(new google.maps.LatLng(s.n, s.w)), z = proj.fromLatLngToDivPixel(new google.maps.LatLng(s.s, s.e));
+                        s.box = [a.x, a.y, z.x, z.y];
+                        let left = a.x - x0 + 1, y = a.y - y0 + 1, sw_ = z.x - a.x - 2, sh = z.y - a.y - 2;
+                        ctx.globalAlpha = 0.75;
+                        for (let [k, n] of s.parts) { let pw = sw_ * n / s.total; ctx.fillStyle = GRADE_COLOR[k]; ctx.fillRect(left, y, pw, sh); left += pw; }
+                        ctx.globalAlpha = 1;
+                    }
+                    for (let name of ["addr", "acct"]) {          // customers on top
+                        for (let d of this.lists[name]) {
+                            let px = proj.fromLatLngToDivPixel(new google.maps.LatLng(d.lat, d.lng));
+                            d.x = px.x; d.y = px.y;              // kept for hit-testing
+                            let x = px.x - x0, y = px.y - y0;
+                            if (x < -DOT_R || y < -DOT_R || x > cw + DOT_R || y > ch + DOT_R) continue;
+                            ctx.beginPath(); ctx.arc(x, y, DOT_R, 0, 2 * Math.PI);
+                            ctx.globalAlpha = d.alpha; ctx.fillStyle = d.fill; ctx.fill();
+                            ctx.globalAlpha = 1;
+                            if (d.mark && ACTIVE_MARK.complete && ACTIVE_MARK.naturalWidth) {
+                                ctx.imageSmoothingQuality = "high";
+                                ctx.drawImage(ACTIVE_MARK, x - DOT_R, y - DOT_R, 2 * DOT_R, 2 * DOT_R);
+                                ctx.beginPath(); ctx.arc(x, y, DOT_R + 0.75, 0, 2 * Math.PI);
+                                ctx.lineWidth = 1.5; ctx.strokeStyle = ACTIVE_RING; ctx.stroke(); ctx.lineWidth = 1;
+                            } else { ctx.strokeStyle = d.stroke; ctx.stroke(); }
+                        }
+                    }
+                }
+                // Topmost dot or square under a map event, or null.
+                hit(latLng) {
+                    let proj = this.getProjection();
+                    if (!proj || !latLng) return null;
+                    let p = proj.fromLatLngToDivPixel(latLng), r2 = (DOT_R + 2) * (DOT_R + 2);
+                    for (let name of ["acct", "addr"]) {
+                        let best = null, bd = r2;
+                        for (let d of this.lists[name]) {
+                            if (d.x === undefined) continue;
+                            let dd = (d.x - p.x) * (d.x - p.x) + (d.y - p.y) * (d.y - p.y);
+                            if (dd <= bd) { bd = dd; best = d; }
+                        }
+                        if (best) return best;
+                    }
+                    return this.lists.cell.find(s => s.box && p.x >= s.box[0] && p.x <= s.box[2] && p.y >= s.box[1] && p.y <= s.box[3]) || null;
+                }
             }
-            return true;
+            dotLayer = new DotLayer();
+            dotLayer.setMap(map);
+            let hovered = null;
+            map.addListener("mousemove", (e) => {
+                let d = dotLayer.hit(e.latLng);
+                if (d === hovered) return;
+                hovered = d;
+                map.getDiv().title = d ? d.tip : "";
+                map.setOptions({ draggableCursor: d ? "pointer" : null });
+            });
+            map.addListener("idle", () => dotLayer.draw());
         }
-        function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-        // Tower click: every AP on it with the inputs the planner is using.
-        let towerWindow = null;
-        function showTower(t) {
-            if (towerWindow) towerWindow.close();
-            let num = (v, d, unit) => (v == null ? "&ndash;" : Number(v).toFixed(d) + (unit || ""));
-            let aps = t.access_points.slice().sort((a, b) => (a.azimuth == null ? 999 : a.azimuth) - (b.azimuth == null ? 999 : b.azimuth) || a.name.localeCompare(b.name));
-            let h = "<div style='max-height: 420px; overflow: auto; font-size: 9pt;'><strong>" + esc(t.name) + "</strong> &nbsp; " + t.lat.toFixed(5) + ", " + t.lon.toFixed(5) +
-                " &nbsp; " + aps.length + " APs<table border='1' cellpadding='2' cellspacing='0' style='margin-top: 4px; white-space: nowrap;'>" +
-                "<tr style='font-weight: bold'><td>AP</td><td>Technology</td><td>Model</td><td>Freq (MHz)</td><td>Width</td><td>Height</td><td>Azimuth</td><td>Tilt</td><td>Beam</td><td>Range cap</td><td>Budget (dB)</td><td>Antenna pattern</td><td>ID</td></tr>";
-            for (let a of aps) {
-                let ht = a.height_meters != null ? a.height_meters : t.height_meters;
-                h += "<tr><td>" + esc(a.name) + "</td><td>" + esc(techName(catalog.ap_tech[t.name + ":" + a.name] || "")) + "</td><td>" + esc(a.model || "") + "</td>" +
-                    "<td>" + (a.frequency_ghz * 1000).toFixed(0) + "</td><td>" + (a.channel_width_mhz != null ? a.channel_width_mhz.toFixed(0) + " MHz" : "&ndash;") + "</td>" +
-                    "<td title='" + (a.height_meters != null ? "AP inventory height (unverified)" : "tower height used; no AP height on record") + "'>" + ht.toFixed(1) + " m (" + (ht * 3.281).toFixed(0) + " ft)" + (a.height_meters != null ? "" : " *") + "</td>" +
-                    "<td>" + num(a.azimuth, 0, "&deg;") + "</td><td>" + num(a.downtilt, 1, "&deg;") + "</td><td>" + num(a.beamwidth, 0, "&deg;") + "</td>" +
-                    "<td>" + a.max_range_km.toFixed(1) + " km (" + (a.max_range_km / 1.609).toFixed(1) + " mi)</td>" +
-                    "<td title='" + esc(a.budget_source || "") + "'>" + a.link_budget.toFixed(0) + (a.budget_source && a.budget_source.indexOf("snmp") === 0 ? "" : " *") + "</td>" +
-                    "<td>" + esc(a.pattern || "none (omni)") + "</td><td>" + esc(a.equipment_id || "") + "</td></tr>";
-            }
-            h += "</table><div style='font-size: 8pt; margin-top: 3px;'>Frequency, width and transmit power come from SNMP where available; height, azimuth and tilt are inventory records. " +
-                "* = assumed (tower height, or a family link budget rather than SNMP power).</div></div>";
-            towerWindow = new google.maps.InfoWindow({ content: h, maxWidth: 1100 });
-            towerWindow.setPosition({ lat: t.lat, lng: t.lon });
-            towerWindow.open(map);
+
+        // Each layer fetches a box padded around the view and reuses it while the view stays inside it
+        // (pans, zooming in). Over the server limit it falls back to the exact view, counts only.
+        const FETCH_PAD = 0.3, FETCH_LIMIT = 8000;
+        function viewBox() {
+            let b = map.getBounds();
+            if (!b) return null;
+            let sw = b.getSouthWest(), ne = b.getNorthEast();
+            return { s: sw.lat(), w: sw.lng(), n: ne.lat(), e: ne.lng() };
+        }
+        function padBox(v) {
+            let dy = (v.n - v.s) * FETCH_PAD, dx = (v.e - v.w) * FETCH_PAD;
+            return { s: v.s - dy, w: v.w - dx, n: v.n + dy, e: v.e + dx };
+        }
+        const inBox = (v, b) => v.s >= b.s && v.n <= b.n && v.w >= b.w && v.e <= b.e;
+        const sameBox = (a, b) => a && b && a.s === b.s && a.n === b.n && a.w === b.w && a.e === b.e;
+        const boxUrl = (b) => b.s + "/" + b.w + "/" + b.n + "/" + b.e;
+        const inView = (v) => (r) => r[0] >= v.s && r[0] <= v.n && r[1] >= v.w && r[1] <= v.e;
+        // Fetch (or reuse) rows covering the view; calls back with the response, or not at all if superseded.
+        // A counts-only answer is reused only for the same view. `exactQs` is added to the exact-view request.
+        function cachedFetch(cache, path, qs, done, exactQs) {
+            let v = viewBox();
+            if (!v) return;
+            if (cache.data && cache.qs === qs && (cache.data.truncated ? sameBox(v, cache.box) : inBox(v, cache.box))) { done(cache.data, v); return; }
+            let mine = ++cache.req;
+            let get = (box, extra, then) => $.get(path + boxUrl(box) + "?limit=" + FETCH_LIMIT + (qs ? "&" + qs : "") + (extra ? "&" + extra : ""), then);
+            let box = padBox(v);
+            get(box, "", (d) => {
+                if (mine !== cache.req) return;
+                if (!d.truncated) { Object.assign(cache, { data: d, box: box, qs: qs }); done(d, v); return; }
+                get(v, exactQs ? exactQs() : "", (d2) => {         // padded box too big: exact view
+                    if (mine !== cache.req) return;
+                    Object.assign(cache, { data: d2, box: v, qs: qs }); done(d2, v);
+                });
+            });
         }
 
         // ---- Pre-surveyed address layer (parcels graded offline; see /addresses) ----
-        let addressLayerOn = false;
-        let addressMarkers = [];
-        let addressRequest = 0;
-        function clearAddresses() {
-            for (let m of addressMarkers) m.setMap(null);
-            addressMarkers = [];
+        const KINDS = ["clear", "check", "pole", "nolidar", "obstructed", "none"];
+        const kindOf = (grade, roof) => grade === "check_mount" ? (roof === "blocked" ? "pole" : "check") :
+                                        grade === "unverified" ? "nolidar" : grade;
+        let addressCache = { req: 0 };
+        let addressesDrawn = false;
+        function showMix(counts, n) {
+            let total = KINDS.reduce((s, k) => s + (counts[k] || 0), 0) || 1;
+            $("#mixbar").html(KINDS.filter(k => counts[k]).map(k => "<span style='width:" + (100 * counts[k] / total) + "%;background:" + GRADE_COLOR[k] + "'></span>").join(""));
+            $("#mixbar").attr("title", (counts.clear || 0) + " Clear, " + ((counts.check || 0) + (counts.pole || 0)) + " Check mount (" + (counts.pole || 0) + " pole likely), " +
+                (counts.obstructed || 0) + " Obstructed, " + (counts.nolidar || 0) + " No LiDAR, " + (counts.none || 0) + " No AP");
+            $("#mixlabel").text(n.toLocaleString() + " addresses in view" + (planName() ? " for " + planName() : ""));
+        }
+        // Existing address-dot hover text (unchanged).
+        function mountHint(disposition, roof) {
+            if (disposition === "check_mount") {
+                if (roof === "blocked") return { label: "pole likely" };
+                if (roof === "clear") return { label: "roof mount" };
+                if (roof === "no_building") return { label: "yard pole" };
+            }
+            if (disposition === "obstructed" && roof === "clear") return { label: "roof mast may clear" };
+            return null;
+        }
+        function addressTip(r, d) {
+            let none = r[2] === "none", label = planName();
+            return (r[9] || r[10]) + "\n" + (none ? (label ? "Not available for " + label : "No AP closes a link at " + mft(d.meta.cpe_height_m, 0)) :
+                (r[2].replace("_", " ") + (mountHint(r[2], r[13]) ? " - " + mountHint(r[2], r[13]).label : "") + (r[4] != null ? ", lowest mount " + (r[4] > 20 ? ">20 m (>66 ft)" : mft(r[4], 1)) : "") + "\nstrongest: " + r[6] + (r[12] ? " [" + techName(r[12]) + "]" : "") + " " + r[5] + " dB (" + r[7] + " APs" + (r[8] ? ", Wave possible" : "") + ")")) +
+                (r[11] ? "" : "\n(point is the parcel center, not a building)") + "\nClick to run the live survey here";
         }
         function refreshAddresses() {
-            let b = map.getBounds();
-            if (!b) return;
-            let sw = b.getSouthWest(), ne = b.getNorthEast();
-            let mine = ++addressRequest;
-            let view = currentView();
-            let qs = (view.tech ? "tech=" + encodeURIComponent(view.tech) : "") + (view.pkg ? (view.tech ? "&" : "") + "package=" + encodeURIComponent(view.pkg.id) : "");
-            let vlabel = view.label ? " for " + view.label : "";
-            $.get("/addresses/" + sw.lat() + "/" + sw.lng() + "/" + ne.lat() + "/" + ne.lng() + (qs ? "?" + qs : ""), (d) => {
-                if (mine !== addressRequest || !addressLayerOn) return;   // a newer view superseded this one
-                clearAddresses();
-                let g = d.by_grade || {};
-                let counts = ["clear", "check_mount", "unverified", "obstructed", "none"].filter(k => g[k]).map(k => g[k] + " " + k.replace("_", " ")).join(", ");
-                if (!d.total) { $("#addrStatus").text("no address layer published for this network"); return; }
-                if (d.truncated) { $("#addrStatus").text(d.in_view.toLocaleString() + " addresses in view" + vlabel + " (" + counts + ") - zoom in to draw them"); return; }
-                $("#addrStatus").text(d.in_view.toLocaleString() + " addresses" + vlabel + ": " + counts + (d.meta && d.meta.generated ? " | surveyed " + d.meta.generated + " at " + d.meta.cpe_height_m + " m" : ""));
-                // columns: lat, lon, grade, mount_m, lowest_mount_m, rssi, best_ap, aps, wave, address, id, on_building
-                for (let r of d.rows) {
-                    let none = r[2] === "none";
-                    let tip = (r[9] || r[10]) + "\n" + (none ? (view.label ? "Not available for " + view.label : "No AP closes a link at " + d.meta.cpe_height_m + " m") :
-                        (r[2].replace("_", " ") + (r[4] != null ? ", lowest mount " + (r[4] > 20 ? ">20" : r[4]) + " m" : "") + "\nstrongest: " + r[6] + (r[12] ? " [" + techName(r[12]) + "]" : "") + " " + r[5] + " dB (" + r[7] + " APs" + (r[8] ? ", Wave possible" : "") + ")")) +
-                        (r[11] ? "" : "\n(point is the parcel centre, not a building)") + "\nClick to run the live survey here";
-                    let m = new google.maps.Marker({
-                        position: { lat: r[0], lng: r[1] }, map: map, title: tip, zIndex: 1,
-                        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 5, fillColor: none ? "#222222" : grade_color(r[2], -70),
-                                fillOpacity: 0.9, strokeColor: r[11] ? "#000000" : "#ffffff", strokeWeight: 1 }
-                    });
-                    m.addListener("click", () => google.maps.event.trigger(map, "click", { latLng: m.getPosition() }));
-                    addressMarkers.push(m);
+            let qs = planId() ? "package=" + encodeURIComponent(planId()) : "";
+            let grid = () => "grid=" + Math.max(1, Math.round($("#map").width() / CELL_PX)) + "x" + Math.max(1, Math.round($("#map").height() / CELL_PX));
+            cachedFetch(addressCache, "/addresses/", qs, (d, v) => {
+                if (!d.total) { dotLayer.setDots("addr", []); dotLayer.setDots("cell", []); $("#mixbar").empty(); $("#mixlabel").text("No surveyed addresses for this network yet."); return; }
+                let counts = {};
+                if (d.truncated) {
+                    let g = d.by_grade || {}, pole = (d.by_roof || {}).blocked || 0;
+                    counts = { clear: g.clear, check: (g.check_mount || 0) - pole, pole: pole, nolidar: g.unverified, obstructed: g.obstructed, none: g.none };
+                    showMix(counts, d.in_view);
+                    addressesDrawn = false;
+                    dotLayer.setDots("addr", []);
+                    drawCells(d, v);
+                    $("#addrNote").text(d.grid ? "Each square: share of addresses by grade. Zoom in for individual addresses." : "");
+                    refreshAccounts();
+                    return;
                 }
+                let rows = d.rows.filter(inView(v));
+                for (let r of rows) { let k = kindOf(r[2], r[13]); counts[k] = (counts[k] || 0) + 1; }
+                showMix(counts, rows.length);
+                $("#addrNote").text("");
+                dotLayer.setDots("cell", []);
+                // columns: lat, lon, grade, mount_m, lowest_mount_m, rssi, best_ap, aps, wave, address, id, on_building, tech, roof
+                d.dots = d.dots || d.rows.map(r => ({ lat: r[0], lng: r[1], tip: addressTip(r, d), alpha: 0.9,
+                    fill: GRADE_COLOR[kindOf(r[2], r[13])] || "#222222", stroke: r[11] ? "#000000" : "#ffffff" }));
+                addressesDrawn = true;
+                dotLayer.setDots("addr", d.dots);
+                refreshAccounts();
+            }, grid);
+        }
+        function drawCells(d, v) {
+            if (!d.grid) { dotLayer.setDots("cell", []); return; }
+            let dx = (v.e - v.w) / d.grid.nx, dy = (v.n - v.s) / d.grid.ny;
+            // cell columns: col, row, clear, check, pole, nolidar, obstructed, none
+            dotLayer.setDots("cell", d.grid.cells.map(c => {
+                let parts = [["clear", c[2]], ["check", c[3]], ["pole", c[4]], ["nolidar", c[5]], ["obstructed", c[6]], ["none", c[7]]].filter(p => p[1] > 0);
+                let total = parts.reduce((s, p) => s + p[1], 0);
+                let pct = (n) => Math.round(100 * n / total);
+                let n = v.n - c[1] * dy, w = v.w + c[0] * dx;
+                return { n: n, s: n - dy, w: w, e: w + dx, lat: n - dy / 2, lng: w + dx / 2, parts: parts, total: total, cell: true,
+                         tip: total.toLocaleString() + " addresses: " + pct(c[2]) + "% Clear, " + pct(c[3] + c[4]) + "% Check mount, " + pct(c[6]) + "% Obstructed" };
+            }));
+        }
+
+        // ---- Customer accounts (from the customer & billing system; see /accounts), drawn over the address dots ----
+        const ACCT = { active: ["#1565C0", "Active"], active_no_plan: ["#5EEAD4", "Active, no internet plan"],
+                       suspended: ["#81D4FA", "Suspended"], inactive: ["#FFFFFF", "Inactive"] };
+        // Active but none of its products is an internet plan (email, voice, colocation only); see accounts-layer.py.
+        const acctKind = (r) => (r[2] === "active" && /^none\b/.test(r[5] || "")) ? "active_no_plan" : r[2];
+        let accountCache = { req: 0 };
+        function refreshAccounts() {
+            if (!$("#acctOn").prop("checked")) { accountCache.req++; dotLayer.setDots("acct", []); $("#acctStatus").text(""); return; }
+            cachedFetch(accountCache, "/accounts/", "", (d, v) => {
+                if (!$("#acctOn").prop("checked")) return;
+                if (!d.total) { dotLayer.setDots("acct", []); $("#acctStatus").text(""); return; }
+                let s = d.by_status || {};
+                if (!d.truncated) { s = {}; for (let r of d.rows.filter(inView(v))) s[r[2]] = (s[r[2]] || 0) + 1; }
+                $("#acctStatus").text((s.active || 0) + " active, " + (s.suspended || 0) + " suspended, " + (s.inactive || 0) + " inactive customers");
+                // Customers are drawn only where address dots are, so former customers never hide the grades zoomed out.
+                if (d.truncated || !addressesDrawn) { dotLayer.setDots("acct", []); return; }
+                // columns: lat, lon, status, account ID, account name, plan
+                d.dots = d.dots || d.rows.map(r => {
+                    let kind = acctKind(r), st = ACCT[kind] || ACCT.inactive;
+                    let plan = r[5] || (r[2] === "inactive" ? "none (inactive)" : "not on file");
+                    let mark = kind === "active";
+                    return { lat: r[0], lng: r[1], alpha: 1, fill: mark ? "#ffffff" : st[0], stroke: "#333333", mark: mark,
+                             tip: r[4] + "\n" + CRM_NAME + " ID " + r[3] + " (" + st[1] + ")\nPlan: " + plan };
+                });
+                dotLayer.setDots("acct", d.dots);
             });
-        }
-
-        // Line colour follows the LiDAR grade, not raw signal: predicted RSSI alone
-        // does not separate good addresses from failed installs.
-        function grade_color(disposition, rssi) {
-            switch (disposition) {
-                case "clear": return "#00C800";
-                case "check_mount": return "#FFD000";
-                case "unverified": return "#9E9E9E";
-                case "obstructed": return "#E53935";
-            }
-            return color_ramp(rssi);
-        }
-
-        function color_ramp(rssi) {
-            rssi = Math.abs(rssi);
-            if (rssi < 65.0) {
-                return "#00FF00";
-            } else if (rssi < 75.0) {
-                return "#FFFF00";
-            }
-            return "#FF0000";
-        }
-
-        function clear_lines() {
-            clickPos = null;
-            if (currentMarker != null) {
-                currentMarker.setMap(null);
-                currentMarker = null;
-            }
-            if (currentClickInfo != null) {
-                currentClickInfo.setMap(null);
-                currentClickInfo = null;
-            }
-            // Draw lines to towers
-            for (var i=0; i<towerList.length; i++) {
-                let t = towerList[i];
-                if (t.cpeLine != null) {
-                    t.cpeLine.setMap(null);
-                    t.cpeLine = null;
-                }
-                if (t.lineWindow != null) {
-                    t.lineWindow.setMap(null);
-                    t.lineWindow = null;
-                }
-            }
-        }
-
-        function findTower(name) {
-            for (i=0; i<towerList.length; i++) {
-                if (towerList[i].name == name) return i;
-            }
         }
 
         $(document).ready(initMap);

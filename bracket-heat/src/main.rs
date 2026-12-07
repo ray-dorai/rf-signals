@@ -7,7 +7,11 @@ use data_defs::*;
 mod calculators;
 mod los;
 mod tiler;
+mod accounts;
 mod address_layer;
+mod gzip;
+mod panel;
+mod site;
 mod catalog;
 
 use rf_signal_algorithms::{set_terrain_path, Frequency, LatLon};
@@ -55,6 +59,37 @@ fn index() -> RawHtml<String> {
     RawHtml(INDEX_FINAL.read().clone())
 }
 
+/// A shareable link to one point: the page opens on its survey.
+#[get("/at/<_pos>")]
+fn at(_pos: &str) -> RawHtml<String> {
+    RawHtml(INDEX_FINAL.read().clone())
+}
+
+/// The side panel for a point (HTML fragment).
+#[get("/panel/<lat>/<lon>?<plan>&<name>")]
+async fn panel_at(lat: f64, lon: f64, plan: Option<String>, name: Option<String>) -> Result<RawHtml<String>, rocket::http::Status> {
+    if !lat.is_finite() || !lon.is_finite() { return Err(rocket::http::Status::BadRequest); }
+    let hp = heat_path();
+    spawn_blocking(move || panel::address_panel(lat, lon, plan.as_deref().filter(|p| !p.is_empty()), name.as_deref().filter(|n| !n.is_empty()), &hp))
+        .await.map(RawHtml).map_err(|_| rocket::http::Status::InternalServerError)
+}
+
+/// The side panel for a tower (HTML fragment).
+#[get("/tower_panel/<index>")]
+fn tower_panel(index: usize) -> Option<RawHtml<String>> {
+    panel::tower_panel(index).map(RawHtml)
+}
+
+/// The full path profile from one AP to a point (HTML fragment).
+#[get("/profile/<lat>/<lon>?<tower>&<ap>")]
+async fn profile(lat: f64, lon: f64, tower: String, ap: String) -> Result<RawHtml<String>, rocket::http::Status> {
+    if !lat.is_finite() || !lon.is_finite() { return Err(rocket::http::Status::BadRequest); }
+    let hp = heat_path();
+    spawn_blocking(move || panel::profile_panel(lat, lon, &tower, &ap, &hp))
+        .await.map_err(|_| rocket::http::Status::InternalServerError)?
+        .map(RawHtml).ok_or(rocket::http::Status::NotFound)
+}
+
 #[get("/advisor.html")]
 fn advisor() -> RawHtml<String> {
     RawHtml(ADVISOR_FINAL.read().clone())
@@ -62,8 +97,8 @@ fn advisor() -> RawHtml<String> {
 
 /// Pre-surveyed addresses (parcels) inside the map view, graded for one view:
 /// every AP, one technology (`tech`), and/or one service package (`package`).
-#[get("/addresses/<swlat>/<swlon>/<nelat>/<nelon>?<limit>&<tech>&<package>")]
-fn addresses(swlat: f64, swlon: f64, nelat: f64, nelon: f64, limit: Option<usize>, tech: Option<String>, package: Option<String>)
+#[get("/addresses/<swlat>/<swlon>/<nelat>/<nelon>?<limit>&<tech>&<package>&<grid>")]
+fn addresses(swlat: f64, swlon: f64, nelat: f64, nelon: f64, limit: Option<usize>, tech: Option<String>, package: Option<String>, grid: Option<String>)
     -> Result<Json<serde_json::Value>, rocket::http::Status> {
     if ![swlat, swlon, nelat, nelon].iter().all(|v| v.is_finite()) || swlat > nelat || swlon > nelon {
         return Err(rocket::http::Status::BadRequest);
@@ -78,7 +113,20 @@ fn addresses(swlat: f64, swlon: f64, nelat: f64, nelon: f64, limit: Option<usize
         if t != catalog::OTHER && !cat.technologies.iter().any(|x| &x.id == t) { return Err(rocket::http::Status::NotFound); }
     }
     let info = address_layer::ap_info(&cat);
-    Ok(Json(address_layer::query(swlat, swlon, nelat, nelon, limit.unwrap_or(2500).min(10_000), tech.as_deref(), pkg, &info)))
+    // grid=COLSxROWS: also summarise the view per cell, for the zoomed-out map.
+    let grid = grid.and_then(|g| { let (a, b) = g.split_once('x')?; Some((a.parse::<usize>().ok()?.clamp(1, 200), b.parse::<usize>().ok()?.clamp(1, 200))) });
+    Ok(Json(address_layer::query(swlat, swlon, nelat, nelon, limit.unwrap_or(2500).min(10_000), tech.as_deref(), pkg, &info, grid)))
+}
+
+/// Customer accounts (Active, Suspended, Inactive, from the ISP customer & billing
+/// management software) inside the map view.
+#[get("/accounts/<swlat>/<swlon>/<nelat>/<nelon>?<limit>")]
+fn accounts_in_view(swlat: f64, swlon: f64, nelat: f64, nelon: f64, limit: Option<usize>)
+    -> Result<Json<serde_json::Value>, rocket::http::Status> {
+    if ![swlat, swlon, nelat, nelon].iter().all(|v| v.is_finite()) || swlat > nelat || swlon > nelon {
+        return Err(rocket::http::Status::BadRequest);
+    }
+    Ok(Json(accounts::query(swlat, swlon, nelat, nelon, limit.unwrap_or(2500).min(10_000))))
 }
 
 /// Technologies, packages, and which technology each AP falls under.
@@ -160,6 +208,11 @@ async fn static_file(file: PathBuf, res: &State<Resources>) -> Option<NamedFile>
         return None;
     }
     NamedFile::open(Path::new(&res.0).join(name)).await.ok()
+}
+
+#[get("/active-mark.png")]
+async fn active_mark() -> Option<NamedFile> {
+    NamedFile::open(site::active_mark()?).await.ok()
 }
 
 #[get("/towers", format = "json")]
@@ -352,7 +405,19 @@ fn rocket() -> _ {
                    tiles will be modelled as sea level.");
     }
     set_terrain_path(&terrain);
+    // Building footprints on the .bheat grid; enables the roof check. Optional.
+    calculators::clearshot::set_bmask_path(&env_or("BMASK_PATH", ""));
 
+    // Failure rates and branding are the operator's, from the site text file.
+    site::init(&env_or("BRACKET_HEAT_SITE_TEXT", ""));
+    let rates_note = if site::text("rates_measured_on").as_deref() == Some(wisp_def.name.as_str()) {
+        site::text("rates_note_measured")
+    } else {
+        site::text("rates_note_other")
+    }.unwrap_or_default();
+    let legend = |grade: &str, field: &str, default: &str| {
+        panel::esc(&site::text(&format!("legend/{grade}/{field}")).unwrap_or_else(|| default.to_string()))
+    };
     let fill = |src: &str| {
         src.replace("_BANNER_", &format!("Bracket-Heat 0.1 - {}", wisp_def.name))
             .replace("_GMAPKEY_", &gmap_key)
@@ -360,8 +425,21 @@ fn rocket() -> _ {
             .replace("_CENTER_LON_", &wisp_def.center.1.to_string())
             .replace("_MAP_ZOOM_", &wisp_def.map_zoom.to_string())
             .replace("_ISP_NAME_", &format!("\"{}\"", &wisp_def.name))
+            .replace("_RATES_NOTE_", &panel::esc(&rates_note))
+            .replace("_SERVICE_AREA_", &site::json("service_area"))
+            .replace("_CRM_NAME_", &serde_json::to_string(&site::crm_name()).unwrap_or_default())
+            .replace("_ACTIVE_MARK_URL_", if site::active_mark().is_some() { "/active-mark.png" } else { "" })
+            .replace("_LEGEND_CLEAR_LABEL_", &legend("clear", "label", "Clear"))
+            .replace("_LEGEND_CLEAR_TITLE_", &legend("clear", "title", "Clear shot from the address over LiDAR trees and buildings. Sell."))
+            .replace("_LEGEND_CHECK_LABEL_", &legend("check", "label", "Check mount"))
+            .replace("_LEGEND_CHECK_TITLE_", &legend("check", "title", "Blocked at the address, clear from a roof or yard spot within 15 m (50 ft), up to 10 m (33 ft) high. Sell as survey-install."))
+            .replace("_LEGEND_POLE_LABEL_", &legend("pole", "label", "Pole likely"))
+            .replace("_LEGEND_POLE_TITLE_", &legend("pole", "title", "No clear shot from the customer's own roof. Quote a pole before selling."))
+            .replace("_LEGEND_OBSTRUCTED_LABEL_", &legend("obstructed", "label", "Obstructed"))
+            .replace("_LEGEND_OBSTRUCTED_TITLE_", &legend("obstructed", "title", "No clear shot found within 15 m (50 ft). Technician survey before promising."))
     };
     address_layer::init(resources.join("address-layer-v2.json"));
+    accounts::init(PathBuf::from(env_or("BRACKET_HEAT_ACCOUNTS", resources.join("accounts.json").to_string_lossy().as_ref())));
     catalog::init(resources.join("packages.json"));
     *INDEX_FINAL.write() = fill(INDEX_HTML);
     *ADVISOR_FINAL.write() = fill(ADVISOR_HTML);
@@ -406,11 +484,16 @@ fn rocket() -> _ {
     };
 
     rocket::custom(config)
+        .attach(gzip::Gzip)
         .manage(Resources(resources))
         .mount(
             "/",
             routes![
                 index,
+                at,
+                panel_at,
+                tower_panel,
+                profile,
                 advisor,
                 health,
                 towers,
@@ -422,6 +505,7 @@ fn rocket() -> _ {
                 signalmap_detail,
                 map_click,
                 addresses,
+                accounts_in_view,
                 get_catalog,
                 put_catalog,
                 admin_check,
@@ -430,6 +514,7 @@ fn rocket() -> _ {
                 los_plot,
                 tile3d,
                 static_file,
+                active_mark,
             ],
         )
 }

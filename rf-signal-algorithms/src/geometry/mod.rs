@@ -36,9 +36,9 @@ mod bearing_tests {
 
     #[test]
     fn due_north_and_east() {
-        let o = LatLon::new(39.0, -95.0);
-        assert!((bearing_degrees(&o, &LatLon::new(40.0, -95.0)) - 0.0).abs() < 0.01);
-        let e = bearing_degrees(&o, &LatLon::new(39.0, -94.0));
+        let o = LatLon::new(41.0, -105.0);
+        assert!((bearing_degrees(&o, &LatLon::new(42.0, -105.0)) - 0.0).abs() < 0.01);
+        let e = bearing_degrees(&o, &LatLon::new(41.0, -104.0));
         assert!((e - 90.0).abs() < 0.5, "east bearing was {}", e);
     }
 

@@ -43,7 +43,7 @@ mod tile_tests {
     #[test]
     fn tile_is_exactly_square_and_in_range() {
         for size in [16usize, 256, 512] {
-            let pts = lat_lon_tile(39.39, -95.61, 39.41, -95.58, size);
+            let pts = lat_lon_tile(41.39, -105.61, 41.41, -105.58, size);
             assert_eq!(pts.len(), size * size, "wrong point count for {}", size);
             assert!(pts.iter().all(|(x, y, _)| (*x as usize) < size && (*y as usize) < size));
         }
@@ -51,13 +51,13 @@ mod tile_tests {
 
     #[test]
     fn tile_spans_the_requested_box() {
-        let pts = lat_lon_tile(39.0, -95.0, 39.5, -94.5, 8);
+        let pts = lat_lon_tile(41.0, -105.0, 41.5, -104.5, 8);
         let lats: Vec<f64> = pts.iter().map(|(_, _, p)| p.lat()).collect();
         let lons: Vec<f64> = pts.iter().map(|(_, _, p)| p.lon()).collect();
-        assert!(lats.iter().cloned().fold(f64::MAX, f64::min) >= 39.0);
-        assert!(lats.iter().cloned().fold(f64::MIN, f64::max) < 39.5);
-        assert!(lons.iter().cloned().fold(f64::MAX, f64::min) >= -95.0);
-        assert!(lons.iter().cloned().fold(f64::MIN, f64::max) < -94.5);
+        assert!(lats.iter().cloned().fold(f64::MAX, f64::min) >= 41.0);
+        assert!(lats.iter().cloned().fold(f64::MIN, f64::max) < 41.5);
+        assert!(lons.iter().cloned().fold(f64::MAX, f64::min) >= -105.0);
+        assert!(lons.iter().cloned().fold(f64::MIN, f64::max) < -104.5);
     }
 }
 
