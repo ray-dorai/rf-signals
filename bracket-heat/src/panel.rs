@@ -2,7 +2,6 @@
 //! at a point (verdict, plans, other options, path sparklines, customer), a
 //! tower's APs, and the full path profile. The page swaps these in; the only
 //! data it needs back is the survey lines, carried in a JSON script tag.
-//! Wording is the reviewed UI copy; change it only with the operator's review.
 use crate::calculators::{self, clearshot, Disposition, PossibleLink};
 use crate::catalog::{Catalog, Package};
 use crate::data_defs::{Tower, AP};
